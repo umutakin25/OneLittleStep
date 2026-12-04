@@ -31,8 +31,9 @@ import { eligiblePairs, renderSteps, selectPair, type GoalState } from './select
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 export const MOCK_CODES = {
-  teacher: env.VITE_MOCK_TEACHER_CODE || 'ogretmen',
-  parent: env.VITE_MOCK_PARENT_CODE || '246810',
+  // backend/.env.example ile aynı varsayılanlar
+  teacher: env.VITE_MOCK_TEACHER_CODE || '246810',
+  parent: env.VITE_MOCK_PARENT_CODE || '135790',
   invite: env.VITE_MOCK_INVITE_CODE || 'DENIZ2026',
 };
 
