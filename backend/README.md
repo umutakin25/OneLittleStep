@@ -71,6 +71,8 @@ $env:APP_ORIGIN="https://ornek.trycloudflare.com,http://localhost:8000"
 $env:COOKIE_SECURE="true"
 ```
 
+Doğrulama kaydı (2026-12-05, **mock**): derlenmiş arayüz `FRONTEND_DIST` ile sunuldu, Quick Tunnel HTTPS adresinden `/`, `/kayit?davet=…`, `/ogretmen`, `manifest.webmanifest` ve `sw.js` açıldı. Kayıt, `Secure` çerez, ön tanıma, fotoğraf, plan, alternatif yöntem, not ile sonuç, idempotent tekrar, yedek kodla giriş, öğretmen paneli ve notu ile yabancı Origin reddi tünel üzerinden geçti. Gerçek telefonda PWA kurulumu **doğrulanmadı**.
+
 ## Seed sıfırlama
 
 ```powershell

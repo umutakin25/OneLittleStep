@@ -23,7 +23,6 @@ MOCK_DEFAULTS = {
 }
 
 LIVE_REQUIRED = [
-    "OPENROUTER_API_KEY",
     "GLIMMER_MODEL",
     "SPARK_MODEL",
     "TEACHER_CODE",
@@ -53,6 +52,8 @@ def _bool(value: str | None, default: bool) -> bool:
 class Settings:
     app_mode: str
     openrouter_api_key: str
+    glimmer_api_key: str
+    spark_api_key: str
     glimmer_model: str
     spark_model: str
     teacher_code: str
@@ -87,8 +88,16 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         raise ConfigError(f"APP_MODE 'mock' veya 'live' olmalı, gelen: {mode!r}")
 
     values: dict[str, str] = {}
+    # Anahtar: modele özel (GLIMMER_API_KEY / SPARK_API_KEY) yoksa ortak OPENROUTER_API_KEY.
+    shared_key = get("OPENROUTER_API_KEY")
+    glimmer_key = get("GLIMMER_API_KEY") or shared_key
+    spark_key = get("SPARK_API_KEY") or shared_key
     if mode == "live":
         missing = [k for k in LIVE_REQUIRED if not get(k)]
+        if not glimmer_key:
+            missing.insert(0, "GLIMMER_API_KEY (ya da OPENROUTER_API_KEY)")
+        if not spark_key:
+            missing.insert(0, "SPARK_API_KEY (ya da OPENROUTER_API_KEY)")
         if missing:
             raise ConfigError(
                 "APP_MODE=live için şu ayarlar eksik: " + ", ".join(missing)
@@ -120,7 +129,9 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
     rate = get("RATE_LIMIT_PER_MIN")
     return Settings(
         app_mode=mode,
-        openrouter_api_key=values["OPENROUTER_API_KEY"],
+        openrouter_api_key=shared_key,
+        glimmer_api_key=glimmer_key,
+        spark_api_key=spark_key,
         glimmer_model=values["GLIMMER_MODEL"] or "meta/muse-glimmer-30b",
         spark_model=values["SPARK_MODEL"] or "meta/muse-spark-1.3",
         teacher_code=values["TEACHER_CODE"],

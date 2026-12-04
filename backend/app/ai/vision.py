@@ -96,6 +96,7 @@ def analyze_photo_live(client: OpenRouterClient, cat: Catalog, jpeg: bytes, requ
             messages=messages,
             schema_name="glimmer_objects",
             schema=glimmer_schema(cat),
+            api_key=client.settings.glimmer_api_key,
             request_id=request_id,
         )
     except ModelError as e:

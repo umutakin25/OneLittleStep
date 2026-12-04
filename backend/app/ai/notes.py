@@ -106,6 +106,7 @@ def analyze_note_live(
             messages=messages,
             schema_name="spark_note",
             schema=note_schema(cat),
+            api_key=client.settings.spark_api_key,
             request_id=request_id,
         )
     except ModelError:

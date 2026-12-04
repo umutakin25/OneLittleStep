@@ -45,8 +45,9 @@ def probe_models() -> int:
     from .photo import prepare_photo
 
     s = load_settings()
-    if not s.openrouter_api_key:
-        print("OPENROUTER_API_KEY tanımlı değil; canlı doğrulama yapılamaz.", file=sys.stderr)
+    if not (s.glimmer_api_key and s.spark_api_key):
+        print("GLIMMER_API_KEY / SPARK_API_KEY (ya da OPENROUTER_API_KEY) tanımlı değil; canlı doğrulama yapılamaz.",
+              file=sys.stderr)
         return 2
     cat = get_catalog()
     client = OpenRouterClient(s)
@@ -65,7 +66,7 @@ def probe_models() -> int:
                 messages=[{"role": "system", "content": _system_prompt(cat)},
                           {"role": "user", "content": [{"type": "text", "text": "Analyze this photo."},
                                                        {"type": "image_url", "image_url": {"url": url}}]}],
-                schema_name="glimmer_objects", schema=glimmer_schema(cat),
+                schema_name="glimmer_objects", schema=glimmer_schema(cat), api_key=s.glimmer_api_key,
             )
             res = decide_analysis(cat, GlimmerOutput.model_validate(raw))
             print(f"GLIMMER {s.glimmer_model}: {time.perf_counter() - t0:.2f}s status={res.status} "
@@ -84,7 +85,7 @@ def probe_models() -> int:
                           {"role": "user", "content": "<<<VELİ NOTU (VERİ) BAŞLANGIÇ>>>\n"
                            "Önce ben gösterdim, sonra [çocuk] bardağı bana verdi, çok güldü.\n"
                            "<<<VELİ NOTU (VERİ) BİTİŞ>>>"}],
-                schema_name="spark_note", schema=note_schema(cat),
+                schema_name="spark_note", schema=note_schema(cat), api_key=s.spark_api_key,
             )
             res = validate_note_output(cat, raw)
             print(f"SPARK {s.spark_model}: {time.perf_counter() - t0:.2f}s valid={res is not None} "

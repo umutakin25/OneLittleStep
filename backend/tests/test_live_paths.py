@@ -16,8 +16,8 @@ class FakeClient:
         self.responses: dict[str, object] = {}
         self.calls: list[dict] = []
 
-    def chat_json(self, *, stage, model, messages, schema_name, schema, request_id="-"):
-        self.calls.append({"stage": stage, "model": model, "messages": messages, "schema": schema})
+    def chat_json(self, *, stage, model, messages, schema_name, schema, api_key, request_id="-"):
+        self.calls.append({"stage": stage, "model": model, "messages": messages, "schema": schema, "key": api_key})
         r = self.responses[stage]
         if isinstance(r, Exception):
             raise r
@@ -29,7 +29,8 @@ class FakeClient:
 
 @pytest.fixture
 def live(tmp_path):
-    settings = make_settings(tmp_path, APP_MODE="live", OPENROUTER_API_KEY="sk-test",
+    settings = make_settings(tmp_path, APP_MODE="live", GLIMMER_API_KEY="sk-glimmer",
+                             SPARK_API_KEY="sk-spark",
                              GLIMMER_MODEL="meta/muse-glimmer-30b", SPARK_MODEL="meta/muse-spark-1.3")
     app = create_app(settings)
     c = _client(app)
@@ -67,7 +68,7 @@ def test_glimmer_decisions(live, resp, status, reason, cands, excluded):
     assert (b["status"], b["reason_code"]) == (status, reason)
     assert [m["id"] for m in b["candidates"]] == cands and [h["id"] for h in b["excluded"]] == excluded
     call = fake.calls[-1]
-    assert call["model"] == "meta/muse-glimmer-30b"
+    assert call["model"] == "meta/muse-glimmer-30b" and call["key"] == "sk-glimmer"
     img = call["messages"][1]["content"][1]["image_url"]["url"]
     assert img.startswith("data:image/jpeg;base64,")
 
@@ -87,6 +88,7 @@ def test_spark_plan_valid(live):
     r = plan(c, None, headers={"X-Test-Fault": "spark_timeout"})  # canlıda yok sayılır
     p = r.json()
     assert r.status_code == 201 and p["source"] == "spark" and p["method_id"] == "meth_match_same"
+    assert fake.calls[-1]["key"] == "sk-spark"
     assert p["steps"][1].startswith("Bardak çiftini")
     sent = fake.calls[-1]["messages"][1]["content"]
     assert "Deniz" not in sent and "s_demo" not in sent and "Ayşe" not in sent and "image" not in sent
@@ -155,3 +157,16 @@ def test_parse_json_content():
     assert parse_json_content('Sonuç: {"a": 2}') == {"a": 2}
     with pytest.raises(ModelError):
         parse_json_content("yok")
+
+
+def test_key_resolution():
+    from app.config import load_settings
+    base = {"APP_MODE": "live", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s", "TEACHER_CODE": "1", "PARENT_CODE": "2",
+            "INVITE_CODE": "I", "SESSION_SECRET": "x", "APP_ORIGIN": "http://a"}
+    s = load_settings(dict(base, OPENROUTER_API_KEY="shared"))
+    assert (s.glimmer_api_key, s.spark_api_key) == ("shared", "shared")
+    s = load_settings(dict(base, OPENROUTER_API_KEY="shared", SPARK_API_KEY="sp"))
+    assert (s.glimmer_api_key, s.spark_api_key) == ("shared", "sp")
+    with pytest.raises(Exception) as e:
+        load_settings(dict(base, GLIMMER_API_KEY="g"))
+    assert "SPARK_API_KEY" in str(e.value)

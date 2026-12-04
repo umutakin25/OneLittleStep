@@ -11,16 +11,18 @@ from .config import CONTENT_DIR
 
 def tr_upper_first(text: str) -> str:
     """Cümlenin ilk harfini Türkçeye uygun büyütür (i → İ, ı → I)."""
-    if not text:
+    # Baştaki tırnak/işaretleri atla, ilk harfi büyüt: '"bardağı göster"' → '"Bardağı göster"'.
+    idx = next((i for i, ch in enumerate(text) if ch.isalpha()), None)
+    if idx is None:
         return text
-    first = text[0]
+    first = text[idx]
     if first == "i":
         up = "İ"
     elif first == "ı":
         up = "I"
     else:
         up = first.upper()
-    return up + text[1:]
+    return text[:idx] + up + text[idx + 1:]
 
 
 def tr_lower(text: str) -> str:
