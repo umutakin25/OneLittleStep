@@ -1,0 +1,20 @@
+# Yerel ayarlar ve gizli anahtarlar
+.env
+.env.*
+!.env.example
+
+# Sanal ortam ve önbellek
+.venv/
+__pycache__/
+.pytest_cache/
+
+# SQLite (gerçek ya da demo veri commit edilmez)
+data/
+*.sqlite
+*.sqlite3
+*.db
+*-wal
+*-shm
+
+# Loglar
+*.log
