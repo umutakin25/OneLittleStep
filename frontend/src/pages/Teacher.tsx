@@ -118,11 +118,9 @@ function NoteForm({ student, lastNote, onSent }: { student: Student; lastNote: N
   };
 
   return (
-    <section className="sub-card" aria-labelledby={`${id}-label`}>
+    <section className="sub-card">
       <h3 className="mini-heading">
-        <label id={`${id}-label`} htmlFor={id}>
-          Veliye not
-        </label>
+        <label htmlFor={id}>Veliye not</label>
       </h3>
       <textarea
         id={id}
