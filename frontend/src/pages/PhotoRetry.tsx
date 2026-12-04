@@ -8,9 +8,11 @@ import { useFlow } from '../state/flow';
 export default function PhotoRetryPage() {
   const navigate = useNavigate();
   const { flow, setPhoto, update } = useFlow();
+  // retryReason burada temizlenmez: router gezinmeyi geçiş (transition) olarak işlediği için
+  // temizlemek bu ekranı bir kez daha çizdirip aşağıdaki yönlendirmeyi tetikler.
+  // Değer yeni etkinlikte resetFlow ile sıfırlanır.
   const { inputs, openCamera } = usePhotoInputs((file) => {
     setPhoto(file);
-    update({ retryReason: null });
     navigate('/ebeveyn/fotograf', { replace: true });
   });
 
@@ -18,7 +20,7 @@ export default function PhotoRetryPage() {
 
   const manual = () => {
     setPhoto(null);
-    update({ manual: true, retryReason: null, analysis: null, selected: [], confirmed: false, plan: null });
+    update({ manual: true, analysis: null, selected: [], confirmed: false, plan: null });
     navigate('/ebeveyn/etkinlik', { replace: true });
   };
 
