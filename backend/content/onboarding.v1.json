@@ -1,0 +1,131 @@
+{
+  "catalog_version": "2026-12-04.demo",
+  "note": "Ön tanıma formu. Teşhis veya değerlendirme değildir; etkinlikleri öğretmenin hedeflerine göre ayarlamak için kullanılır. Özet satırları yalnız buradaki şablonlardan üretilir, model kullanılmaz. 'unknown' cevabı için özet satırı üretilmez.",
+  "consent_text": "Bu bilgiler teşhis için değil, etkinlikleri öğretmeninizin belirlediği hedeflere göre ayarlamak için kullanılır ve öğretmeninizle paylaşılır. Dilediğiniz zaman güncelleyebilirsiniz.",
+  "questions": [
+    {
+      "id": "q_age_band",
+      "area": "Genel",
+      "text": "Çocuğunuz kaç yaşında?",
+      "type": "single",
+      "options": [
+        { "value": "0_2", "label": "0–2 yaş" },
+        { "value": "3_4", "label": "3–4 yaş" },
+        { "value": "5_6", "label": "5–6 yaş" },
+        { "value": "7_8", "label": "7–8 yaş" },
+        { "value": "9_plus", "label": "9 yaş ve üstü" }
+      ],
+      "summary": {
+        "0_2": "Yaş grubu: 0–2.", "3_4": "Yaş grubu: 3–4.", "5_6": "Yaş grubu: 5–6.",
+        "7_8": "Yaş grubu: 7–8.", "9_plus": "Yaş grubu: 9 ve üstü."
+      }
+    },
+    {
+      "id": "q_communication",
+      "area": "İletişim",
+      "text": "Çocuğunuz kendini en çok nasıl ifade ediyor?",
+      "type": "single",
+      "options": [
+        { "value": "gestures", "label": "Ses ve jestlerle" },
+        { "value": "single_words", "label": "Tek tek kelimelerle" },
+        { "value": "short_sentences", "label": "Kısa cümlelerle" },
+        { "value": "fluent", "label": "Rahatça konuşarak" },
+        { "value": "unknown", "label": "Bilmiyorum" }
+      ],
+      "summary": {
+        "gestures": "Kendini çoğunlukla ses ve jestlerle ifade ediyor.",
+        "single_words": "Kendini çoğunlukla tek kelimelerle ifade ediyor.",
+        "short_sentences": "Kendini kısa cümlelerle ifade ediyor.",
+        "fluent": "Kendini rahatça konuşarak ifade ediyor."
+      }
+    },
+    {
+      "id": "q_one_step",
+      "area": "Yönerge",
+      "text": "\"Topu bana ver\" gibi tek adımlı bir yönergeyi yerine getirebiliyor mu?",
+      "type": "single",
+      "options": [
+        { "value": "yes", "label": "Evet" },
+        { "value": "sometimes", "label": "Bazen" },
+        { "value": "not_yet", "label": "Henüz değil" },
+        { "value": "unknown", "label": "Bilmiyorum" }
+      ],
+      "summary": {
+        "yes": "Tek adımlı yönergeleri yerine getirebiliyor.",
+        "sometimes": "Tek adımlı yönergeleri bazen yerine getiriyor.",
+        "not_yet": "Tek adımlı yönergeler üzerinde çalışılıyor."
+      }
+    },
+    {
+      "id": "q_matching",
+      "area": "Bilişsel",
+      "text": "İki aynı nesneyi (örneğin iki çorabı) eşleştirebiliyor mu?",
+      "type": "single",
+      "options": [
+        { "value": "yes", "label": "Evet" },
+        { "value": "sometimes", "label": "Bazen" },
+        { "value": "not_yet", "label": "Henüz değil" },
+        { "value": "unknown", "label": "Bilmiyorum" }
+      ],
+      "summary": {
+        "yes": "Aynı nesneleri eşleştirebiliyor.",
+        "sometimes": "Aynı nesneleri bazen eşleştiriyor.",
+        "not_yet": "Eşleştirme üzerinde çalışılıyor."
+      }
+    },
+    {
+      "id": "q_counting",
+      "area": "Bilişsel",
+      "text": "Nesneleri 5'e kadar sayabiliyor mu?",
+      "type": "single",
+      "options": [
+        { "value": "yes", "label": "Evet" },
+        { "value": "sometimes", "label": "Bazen" },
+        { "value": "not_yet", "label": "Henüz değil" },
+        { "value": "unknown", "label": "Bilmiyorum" }
+      ],
+      "summary": {
+        "yes": "Nesneleri 5'e kadar sayabiliyor.",
+        "sometimes": "Nesneleri 5'e kadar bazen sayıyor.",
+        "not_yet": "Sayma üzerinde çalışılıyor."
+      }
+    },
+    {
+      "id": "q_colors",
+      "area": "Bilişsel",
+      "text": "Söylenen bir rengi (kırmızı, mavi gibi) gösterebiliyor mu?",
+      "type": "single",
+      "options": [
+        { "value": "yes", "label": "Evet" },
+        { "value": "sometimes", "label": "Bazen" },
+        { "value": "not_yet", "label": "Henüz değil" },
+        { "value": "unknown", "label": "Bilmiyorum" }
+      ],
+      "summary": {
+        "yes": "Söylenen rengi gösterebiliyor.",
+        "sometimes": "Söylenen rengi bazen gösteriyor.",
+        "not_yet": "Renkler üzerinde çalışılıyor."
+      }
+    },
+    {
+      "id": "q_attention",
+      "area": "Dikkat",
+      "text": "Masa başında bir etkinliğe genelde ne kadar süre katılabiliyor?",
+      "type": "single",
+      "options": [
+        { "value": "1_2", "label": "1–2 dakika" },
+        { "value": "3_5", "label": "3–5 dakika" },
+        { "value": "5_10", "label": "5–10 dakika" },
+        { "value": "10_plus", "label": "10 dakikadan fazla" },
+        { "value": "unknown", "label": "Bilmiyorum" }
+      ],
+      "summary": {
+        "1_2": "Masa başı etkinliklere genelde 1–2 dakika katılıyor.",
+        "3_5": "Masa başı etkinliklere genelde 3–5 dakika katılıyor.",
+        "5_10": "Masa başı etkinliklere genelde 5–10 dakika katılıyor.",
+        "10_plus": "Masa başı etkinliklere 10 dakikadan uzun katılabiliyor."
+      }
+    }
+  ],
+  "age_band_palette": { "0_2": "0_4", "3_4": "0_4", "5_6": "5_8", "7_8": "5_8", "9_plus": "5_8" }
+}

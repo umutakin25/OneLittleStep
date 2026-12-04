@@ -1,0 +1,498 @@
+# OneLittleStep · Backend Claude Code görev dosyası
+
+**Sen Backend oturumusun.** Sadece `backend/` dizininde geliştir. Dalın `feat/backend`. FastAPI, SQLite, Pydantic ve tek bir OpenRouter istemcisi kullan. Görsel analiz, plan ve not analizi ayrı fonksiyonlar olsun. Başka dosyayı okumana gerek yok, ihtiyacın olan her şey bu dosyada ve `backend/content/` altındaki JSON'larda.
+
+Önerilen yapı: model ve güvenlik kodu `backend/app/ai/` altında, REST, oturum ve veritabanı kodu `backend/app/` altında.
+
+## Ortak bölüm (üç dosyada birebir aynıdır)
+
+### Proje
+
+OneLittleStep, veliye seanslar arasında evde yapılacak kısa ve güvenli etkinlikler önerir: veli evdeki malzemelerin fotoğrafını çeker, uygulama uygun bir etkinlik çıkarır, sonuç öğretmene haftalık rapor olarak gider. Teşhis koymaz, tedavi iddiası taşımaz. Demo yalnız kurgusal verilerle çalışır.
+
+Üç Claude Code oturumu (Frontend, Backend, Tester) aynı repoda, ayrı dallarda ve kendi klasörlerinde çalışır. Her oturum yalnız kendi görev dosyasını izler.
+
+### Mimari
+
+```mermaid
+flowchart LR
+  subgraph UI["1 · İstemci"]
+    T["Öğretmen · QR davet / veliye not / haftalık rapor"]
+    P["Veli · QR ile kayıt + ön tanıma / fotoğraf / malzeme onayı / sonuç"]
+  end
+  T --> H["2 · HTTPS / Cloudflare Quick Tunnel"]
+  P --> H
+  H --> A["3 · FastAPI · kimlik / yetki / REST"]
+  A --> G["4 · OpenRouter · Glimmer 30B · nesne adayları"]
+  G --> K["Sunucu kuralları · risk / katalog / ebeveyn onayı"]
+  K --> S["5 · OpenRouter · Spark 1.3 · hedef + yöntem seçimi"]
+  S --> V["Sunucu kuralları · yöntemi ve eylemleri doğrula"]
+  V --> P
+  A --> D[("6 · SQLite · atama / plan / deneme / yöntem sürümü")]
+  K --> F["Sorun halinde · fotoğrafı kaldır / onaylı malzemeyi elle seç"]
+  F --> S
+  S --> B["Spark yoksa · etiketli, önceden yazılmış yedek"]
+  P --> N["Sonuç: 3 düğme veya sesle/yazıyla not"]
+  N --> SA["OpenRouter · Spark 1.3 · not analizi"]
+  SA --> D
+```
+
+Mobil PWA tarafında React/Vite/TypeScript, sunucu tarafında FastAPI ve SQLite kullanılır. Geliştirmede Vite, `/api` isteklerini FastAPI'ye iletir. Dağıtımda FastAPI derlenmiş arayüzü aynı adresten sunar. Tünel yalnızca FastAPI portuna gider.
+
+Akış şöyle: öğretmen panelindeki QR davetle veli kaydolur ve kısa bir ön tanıma formunu doldurur. Veli fotoğraf çeker ya da galeriden yükler. Glimmer malzemeleri bulur, veli onaylar. Spark bu malzemelerle neyin çalışılacağına (hedef ve yöntem) ön tanıma ve bu haftaki denemelere göre karar verir. Veli etkinliği yapar ve sonucu üç düğmeden biriyle ya da kendi cümleleriyle (sesle veya yazıyla) girer. Serbest notu Spark analiz eder. Öğretmen haftalık raporu görür ve veliye not yazar, hedef atamaz. Üç model çağrısı (fotoğraf, plan, not analizi) OpenRouter üzerinden yapılır. Ses dosyası, görsel üretimi, bildirim ve BEP raporu MVP sonrasına kalır, eklenmez.
+
+### Beş iş adımı
+
+| Adım | Frontend | Backend | Tester |
+|---|---|---|---|
+| 1 · Başlangıç | Ortak sözleşmeyi oku, mock akışı kur | Ortak tabandan dal aç, modelleri hesapta dene | Sözleşmeden kabul senaryoları çıkar |
+| 2 · Paralel geliştirme | İki rolü mock ile bitir | API, SQLite, güvenlik ve modelleri geliştir | Bağımsız testleri ve kurgusal veriyi hazırla |
+| 3 · İlk push | Frontend dalını push et, PR aç | Backend dalını push et, PR aç | İki uzak dalı temiz bir entegrasyon dalında birleştir, ilk testi çalıştır |
+| 4 · Düzeltme | Kendi dalında arayüz bulgularını düzelt | Kendi dalında API bulgularını düzelt | Bulguları dosya, adım ve beklenen sonuçla ilet, güncel commit'leri yeniden test et |
+| 5 · Teslim | Üretim derlemesini doğrula | Sunucuyu ve tüneli doğrula | Birleşik commit'i, test sonucunu ve canlı/yedek demo durumunu kayda geçir |
+
+Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
+
+### Git kuralları
+
+- Repo: `https://github.com/umutakin25/OneLittleStep`. Ortak taban `main` dalıdır.
+- Üç oturum **ayrı klonlarda veya worktree'lerde** çalışır. Açılışta şunları çalıştır:
+  ```
+  git remote -v
+  git status --short --branch
+  git fetch origin
+  ```
+- Dizin sahipliği şöyle:
+
+| Dal | Değiştirebileceği yer |
+|---|---|
+| `feat/frontend` | yalnız `frontend/` |
+| `feat/backend` | yalnız `backend/` (`backend/content/` dahil) |
+| `qa/e2e` | yalnız `qa/` |
+
+  Çalıştırma notları ve örnek ayarlar da kendi dizinine gider.
+- **Koordinatör: Umut (umutakin25).** Bu üç görev dosyası, repo kökündeki dosyalar, sözleşme değişiklikleri ve PR birleştirme koordinatöre aittir.
+- Her oturum kendi dalını uzak repoya push eder. Şunlar yasak: doğrudan `main`'e push, force-push, başkasının dalında düzeltme yapmak.
+- Küçük ve sık commit at. Commit mesajı biçimi: `frontend: ...`, `backend: ...`, `qa: ...`.
+- PR açmadan önce `main`'i al:
+  ```
+  git fetch origin
+  git rebase origin/main
+  ```
+- Uzak adres veya izin yoksa yerel çalışmayı sürdür ve push engelini raporla. Var olmayan bir repo adresi uydurma.
+- Tester, iki PR'ın commit'lerini `main`'den türetilen `verify/integration` dalında birleştirip `qa/` içeriğini de ekler. Aynı adlı dalı zorla güncellemek yerine gerekiyorsa `verify/integration-2` gibi yeni bir doğrulama dalı açar. PR'ları koordinatör birleştirir, birleşik son sürümde smoke testi tekrar koşulur.
+- API anahtarı, `.env`, SQLite dosyası, gerçek çocuk verisi veya gerçek fotoğraf commit etme.
+- Mock sonucunu canlı sonuç gibi raporlama. Her raporda hangi kontrolün `mock`, hangisinin `live` koşulduğunu yaz.
+- Sözleşmede bir değişiklik gerekiyorsa kendin yapma. Kullanıcıya söyle, kullanıcı koordinatöre iletir. Üç dosya birlikte güncellenmeden breaking bir değişiklik yapılmaz. Görev dosyan güncellenirse kullanıcı oturumu yeniden başlatır.
+
+### Ortak API sözleşmesi v3
+
+Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
+
+- **Ne çalışılacağına sistem karar verir.** Veli hedef seçmez, öğretmen de hedef atamaz. Glimmer fotoğraftaki malzemeleri bulur. Sunucu bu malzemelerle yapılabilecek hedef–yöntem çiftlerini çıkarır. Spark bunlar arasından ön tanımaya ve bu haftaki denemelere göre birini seçer. Öğretmen veliye not yazar ve haftalık raporu görür.
+- **Veli sonucu iki yoldan girer.** Ya üç hazır düğmeden birini seçer (Tamamen kendi yaptı / Yardımla yaptı / Yapamadı), ya da dördüncü seçenekle kendi cümleleriyle anlatır (sesle dikte veya yazı). Serbest not Spark ile analiz edilir.
+- **Veli kaydı öğretmenin QR davetiyle yapılır.** Oturum cihazda 30 gün açık kalır. 6 haneli giriş kodu yedek yol olarak kalır.
+
+**Genel kurallar.** Taban yol `/api/v1`. JSON alanları snake_case. ID'ler string, zamanlar UTC ISO 8601. "Bu hafta" Pazartesi 00:00'dan başlar, saat dilimi `Europe/Istanbul`. Yazma istekleri istemcide istek sürerken kilitlenir. Başarı kodları aşağıdaki tabloda sabittir.
+
+**Seed (kurgusal):**
+- Öğretmen "Elif Hanım", merkez "Demo Rehabilitasyon Merkezi".
+- Öğrenci `s_demo` ("Deniz"). Davet kodu `INVITE_CODE` ortam değişkeninden gelir.
+- Hazır kayıtlı demo veli "Ayşe Hanım". Erişim kodu `PARENT_CODE`. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı.
+- Hedefler: `g_instruction` (tek adımlı yönerge) ve `g_matching` (eşleştirme).
+
+**Test seed'i:** `s_other` öğrencisi, `pl_other` planı ve `at_other` denemesi. Hiçbir koddan erişilemeyen ayrı bir ilişkide durur, panelde görünmez. "Başka ilişkideki ID → 404" testleri bunlarla yapılır.
+
+#### Uç noktalar
+
+| Yöntem ve yol | Rol | İstek | Başarılı yanıt |
+|---|---|---|---|
+| GET /health | Açık | Yok | 200 `{status, mode}`, mode = `mock` veya `live` |
+| POST /session | Açık | `{role, access_code}`, role = `teacher` veya `parent` | 200 `{role}` ve oturum çerezi |
+| DELETE /session | Oturum | Yok | 204, çerez silinir |
+| POST /parent/register | Açık | `{invite_code, parent_name}` | 201 `{role:"parent", access_code}` ve oturum çerezi. `access_code` yedek giriş kodudur, bir kez gösterilir |
+| GET /parent/onboarding | Veli | Yok | 200 `{completed, consent_text, questions: Question[], answers}` |
+| POST /parent/onboarding | Veli | `{consent: true, answers: [{question_id, value}]}` | 200 `{profile: Profile}` |
+| GET /parent/home | Veli | Yok | 200 `ParentHome` |
+| GET /parent/attempts | Veli | Yok | 200 `{attempts: Attempt[]}`. Yalnız kendi öğrencisinin denemeleri, yeniden eskiye |
+| GET /materials | Veli | Yok | 200 `{materials: Material[]}` |
+| POST /parent/analyses | Veli | multipart `photo` | 200 `{analysis_id, status, candidates: Material[], excluded: Hazard[], reason_code}` |
+| POST /parent/plans | Veli | `{analysis_id, material_ids, confirmed, exclude_method_id}` | 201 Plan. Hedefi ve yöntemi sistem seçer |
+| POST /parent/attempts | Veli | `{plan_id, outcome}` **veya** `{plan_id, note}` | 201 Attempt. Aynı plan ve aynı içerikle tekrarda mevcut kayıt 200 |
+| GET /teacher/dashboard | Öğretmen | Yok | 200 `{teacher_name, center_name, students: Student[], attempts: Attempt[], notes: Note[]}` |
+| POST /teacher/notes | Öğretmen | `{student_id, text}` | 201 Note |
+
+Ön tanıması tamamlanmamış velide `GET /parent/home` ve ön tanıma uç noktaları dışındaki veli uç noktaları 403 `ONBOARDING_REQUIRED` döner. `GET /parent/home` bu durumda `onboarding_completed: false` döner.
+
+#### Veri tipleri
+
+- **Student** `{id, label, invite_code, profile: Profile | null, week_report: WeekReport}`. Bu biçim yalnız öğretmen yanıtındadır.
+- **Goal** `{id, title, suggested, support_level}`.
+  - `suggested`: ön tanımada ilgili soruya "Bazen" ya da "Henüz değil" cevabı verildiyse `true`.
+  - `support_level`: ilgili cevap "Evet" ise `verbal`, aksi halde `modeling_allowed`.
+  - Hedef ile soru eşleşmesi katalogdaki `question_id` alanındadır.
+- **ParentHome**:
+  - `parent_name`, `student: {id, label}`, `teacher_name`, `center_name`
+  - `onboarding_completed`, `age_band`
+  - `goals: Goal[]`: önerilenler önce. Yalnız bilgi için (profil ve özet), veli buradan seçim yapmaz.
+  - `teacher_note: Note | null`
+  - `week_report: WeekReport`
+- **WeekReport** `{week_start, total, outcomes: {independent, assisted, not_done, unclear}, by_goal: [{goal_id, goal_title, total, independent, assisted, not_done, unclear}], top_observations: [{code, label, count}], last_activity_at}`.
+  - Sunucu kayıtlardan hesaplar, model kullanılmaz.
+  - `top_observations` en çok geçen ilk 3 gözlemdir.
+- **Note** `{id, student_id, text, created_at}`. `text` 1–500 karakter.
+- **Question** `{id, area, text, type, options: [{value, label}]}`.
+  - `type` = `single`. Yaş sorusu dışında her soruda "Bilmiyorum" (`unknown`) seçeneği vardır.
+  - Sorular `backend/content/onboarding.v1.json` dosyasından gelir.
+- **Profile** `{age_band, answers: {question_id: value}, summary: string[], completed_at}`.
+  - `summary` şablonlardan üretilen tarafsız "Başlangıç notları" satırlarıdır, model kullanılmaz.
+  - Profil teşhis ya da değerlendirme değildir. "Eksik", "gecikme", "iyileştirme alanı" gibi ifadeler kullanılmaz.
+- **Material** `{id, label}`. **Hazard** `{id, label}`.
+- **Plan** `{id, goal_id, goal_title, goal_reason, method_id, method_title, method_version, duration_min, support_level, reason, materials: Material[], steps: string[], source, created_at}`.
+  - `goal_reason`: bu hedefin neden seçildiği. Katalogdaki `goal_reason_texts` içinden gelir.
+  - `reason`: bu yöntemin neden seçildiği. Katalogdaki `reason_texts` içinden gelir.
+  - `steps` 1–3 Türkçe adımdan oluşur.
+  - `source` = `spark`, `fallback` veya `mock`.
+- **Attempt** `{id, plan_id, goal_id, goal_title, method_id, method_title, input, outcome, note, observations, summary, analysis_source, created_at}`.
+  - `input` = `button` veya `note`.
+  - `outcome` = `independent`, `assisted`, `not_done` veya `unclear`.
+  - `note` yalnız `input = note` ise doludur, 1–1000 karakter.
+  - `observations`: gözlem kodları.
+  - `summary`: en fazla 200 karakterlik özet ya da null.
+  - `analysis_source` = `parent` (düğme), `spark`, `mock` veya `none`.
+
+#### Kayıt ve oturum
+
+- **Davet kodu öğrenciye bağlıdır.** Öğretmen panelinde kod ve QR birlikte görünür. Veli merkezdeyse QR'ı ekrandan okutur. Uzaktaysa öğretmen aynı bağlantıyı WhatsApp, SMS ya da e-postayla paylaşır. QR içeriği `{site adresi}/kayit?davet={invite_code}` biçimindedir. İstemci bunu `window.location.origin` ile üretir. Kayıt sayfası `davet` parametresini alana önceden doldurur.
+- **Hatalı davet kodu** 401 `INVALID_INVITE_CODE` döner.
+- **Kayıt sonrası:** veli öğrenciye bağlanır, oturum açılır ve rastgele 6 haneli bir yedek giriş kodu döner.
+- **Oturum:** sunucunun verdiği HttpOnly, SameSite=Lax çerezle tutulur. Velide süre 30 gün, öğretmende 12 saattir. Veli aynı cihazda tekrar giriş yapmaz.
+- **Origin kontrolü:** yazma isteklerinde Origin, `APP_ORIGIN` listesine göre kontrol edilir. Liste virgülle ayrılır. Tünel değişince yalnız bu değer güncellenip backend yeniden başlatılır. Örnek: `APP_ORIGIN=http://localhost:5173,http://localhost:8000`.
+- **`COOKIE_SECURE`:** HTTPS ortamında `true`, yerelde http ile `false`.
+- **Hız sınırı:** giriş ve kayıt uç noktalarında basit bir hız sınırı uygulanır.
+- Frontend istekleri göreli URL ve same-origin çerezle gönderir. Rol seçimi, sunucunun erişim kontrolünün yerini tutmaz.
+
+#### Ön tanıma
+
+- `consent: true` olmadan istek 422 döner. Onay metni şunu söyler: bilgiler teşhis için değildir, etkinlikleri ayarlamak için kullanılır ve öğretmenle paylaşılır.
+- Her soru cevaplanmalıdır, "Bilmiyorum" geçerli bir cevaptır. Tekrar gönderim profili günceller, önerilen hedefler de buna göre değişir.
+- Spark'a profil yalnız kodlanmış cevaplar olarak gider. İsim ve kimlik gitmez, yaş grubu gidebilir.
+
+#### Analiz
+
+- `analysis_id` opaktır, oturuma bağlıdır ve 15 dakika geçerlidir.
+- `status` değerleri: `ready`, `manual_required` veya `rejected`.
+- `reason_code` değerleri: null, `UNSAFE_OBJECT`, `UNKNOWN_OBJECT`, `INVALID_MODEL_OUTPUT` veya `MODEL_UNAVAILABLE`.
+- **Tehlike grupları** (`hazards.v1.json` içindeki `group` alanı):
+  - `reject`: yutulabilir nesneler (pil, düğme, boncuk, bozuk para, mıknatıs, küçük parça). Fotoğrafta biri varsa yanıt `rejected` ve `UNSAFE_OBJECT` olur.
+  - `exclude`: keskin, sıcak, cam, ilaç, kimyasal, kablo. Bunlar etkinliğe alınmaz ve `excluded` listesinde döner, analiz `ready` kalabilir. İstemci "… güvenlik için etkinliğe alınmadı" uyarısını gösterir.
+- `candidates` yalnız `ready` durumunda dolu gelir. Diğer durumlarda `analysis_id` null, `candidates` boştur.
+- Reddedilen fotoğraf kaldırılır. Elle seçim yeni ve ayrı bir giriş olarak yapılır.
+
+#### Plan
+
+- **Hedef seçimi:** istekte hedef yoktur.
+  1. Sunucu seçilen malzemelerle uygun olan bütün **hedef–yöntem çiftlerini** çıkarır (bkz. Uygunluk).
+  2. Canlı modda Spark bunlardan birini seçer. Mock modda ve yedek planda deterministik seçim kuralı uygulanır.
+  3. Seçim, her hedefin ön tanımadan gelen `suggested` ve `support_level` değerlerine ve bu haftaki deneme sayısına dayanır.
+- **Malzemeler:** `analysis_id` ve `exclude_method_id` nullable'dır. Analiz varsa malzemeler o analizin adaylarından, yoksa katalogdan seçilir. `material_ids` 1–3 benzersiz ID içerir.
+- **Onay:** `confirmed: true`, velinin malzemelerin evde olduğunu, uygun boyutta olduğunu ve etkinlik boyunca çocuğun yanında olacağını onayladığını belirtir.
+- **"Başka yöntem dene":** `exclude_method_id` mevcut yöntemin ID'sidir. Alternatif **aynı hedefte** aranır, o yöntem dışarıda bırakılır. Uygun alternatif yoksa 409 `NO_ELIGIBLE_METHOD` döner.
+- **Hiç uygun çift yoksa:** 409 `NO_ELIGIBLE_METHOD` döner. İstemci "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin" der.
+
+#### Sonuç girişi ve not analizi
+
+- İstek ya `outcome` (`independent`, `assisted` veya `not_done`) ya da `note` içerir. İkisi birden ya da hiçbiri gelirse 422 döner.
+- **`outcome` geldiyse** kayıt doğrudan oluşur: `input: "button"`, `analysis_source: "parent"`, model çağrılmaz.
+- **`note` geldiyse** sunucu notu Spark'a gönderir:
+  - Girdi: hedef adı, yöntem adı ve adımları, destek düzeyi, kodlanmış profil, son 3 denemenin sonuç ve gözlem kodları, not metni.
+  - Notta öğrencinin adı `[çocuk]` ile maskelenir.
+  - Spark yalnız `{outcome, observations, summary}` döndürür. Sunucu şunları doğrular: `outcome` dört değerden biri, `observations` katalog kodlarından, `summary` en fazla 200 karakter, link ya da kod içermiyor.
+  - Doğrulanamazsa ya da süre biterse not yine kaydedilir: `unclear`, `[]`, `null`, `analysis_source: "none"`.
+- Not metni veri olarak işlenir, içindeki talimatlar modele komut sayılmaz. Not loglanmaz.
+- Plan seçimi ham notu kullanmaz, yalnız sonuç ve gözlem kodlarını kullanır.
+- Aynı plana aynı içerikle tekrar gönderim mevcut kaydı 200 ile döner. Farklı içerikle 409 `ATTEMPT_ALREADY_RECORDED` döner.
+- Sesle anlatım tarayıcıda yazıya çevrilir (Web Speech API veya telefon klavyesinin mikrofonu). Sunucuya yalnız metin gelir, ses dosyası gönderilmez.
+
+#### Hatalar
+
+Hata gövdesi her zaman `{"error":{"code":"...","message":"Türkçe açıklama"}}` biçimindedir.
+
+| Kod | Anlam |
+|---|---|
+| 401 | `UNAUTHENTICATED`. Girişte `INVALID_ACCESS_CODE`, kayıtta `INVALID_INVITE_CODE` |
+| 403 | `FORBIDDEN`, `ONBOARDING_REQUIRED` |
+| 404 | `NOT_FOUND`. Başkasının kaydının varlığı da 404 ile gizlenir |
+| 409 | `STALE_ANALYSIS`, `NO_ELIGIBLE_METHOD`, `ATTEMPT_ALREADY_RECORDED` |
+| 413 | `PHOTO_TOO_LARGE` |
+| 415 | `PHOTO_TYPE_UNSUPPORTED` |
+| 422 | `VALIDATION_ERROR` |
+| 503 | `MODEL_UNAVAILABLE` |
+
+Plan sırasında model ya da şema hatası olursa geçerli bir yedek plan varsa 201 ve `fallback`, yoksa 503 döner. Not analizindeki model hatası 503 üretmez, `unclear` kaydı oluşur. Ağ hatasında yeniden deneme, sonuç gönderiminde aynı istekle güvenlidir.
+
+#### Fotoğraf
+
+- JPEG, PNG veya WebP, en fazla 5 MiB.
+- Sunucu dosyayı gerçekten çözerek doğrular, piksel sınırı uygular, uzun kenarı en fazla 1024 px olacak şekilde yeniden kodlar ve üst veriyi temizler.
+- Fotoğraf veya Base64 hali SQLite'a, loglara ya da önbelleğe yazılmaz.
+- Canlı analizde hazırlanan fotoğraf OpenRouter'a gider. Spark'a görsel, isim veya öğrenci kimliği gönderilmez.
+
+#### Mock test kancaları (yalnız `APP_MODE=mock`, canlı modda yok sayılır)
+
+**Fotoğraf öneki:** analiz sonucu, yüklenen dosyanın adındaki öneke göre belirlenir.
+
+| Önek | Sonuç |
+|---|---|
+| `safe_` veya önek yok | `ready`. Adaylar `m_cup_pair`, `m_book`, `m_bowl` |
+| `scissors_` | `ready`. Adaylar `safe_` ile aynı. `excluded`: `h_scissors` |
+| `pair_` | `ready`. Aday yalnız `m_cup_pair` |
+| `unsafe_` | `rejected`, `UNSAFE_OBJECT` (pil) |
+| `unknown_` | `manual_required`, `UNKNOWN_OBJECT` |
+| `invalid_` | `manual_required`, `INVALID_MODEL_OUTPUT` |
+| `timeout_` | `manual_required`, `MODEL_UNAVAILABLE` |
+
+Önek yoksa sonuç `safe_` gibidir. Böylece kamerayla çekilen `image.jpg` gibi dosyalar demoda sorunsuz çalışır.
+
+**Mock not analizi:** Kurallar sırayla denenir, ilk eşleşen uygulanır. Eşleşme Türkçeye uygun küçük harfe çevrilmiş metinde yapılır: önce `İ`→`i`, `I`→`ı`, sonra küçült. JS'te karşılığı `toLocaleLowerCase("tr")`.
+
+| Notta geçen | Sonuç | Gözlem |
+|---|---|---|
+| "yapamadı", "istemedi", "yapmadı", "denemedik" | `not_done` | `refused` |
+| "gösterdim", "yardım", "ipucu" | `assisted` | `needed_modeling` |
+| "kendi", "tek başına", "bağımsız" | `independent` | `enjoyed` |
+| Hiçbiri | `unclear` | yok |
+
+Mock modda `summary` "Mock özet: veli notu kaydedildi.", `analysis_source` ise `mock` olur.
+
+**`X-Test-Fault` başlığı:**
+- Plan isteğinde `spark_timeout`, `spark_invalid` veya `spark_unauthorized` değerleri `fallback` plan ya da 503 üretir.
+- Not isteğinde `spark_timeout` veya `spark_invalid` değerleri `unclear` ve `analysis_source: "none"` olan bir kayıt üretir.
+
+### Katalog ve seçim kuralı
+
+`backend/content/` altında sürümlü JSON dosyaları durur:
+- `materials.v1.json`: malzemeler
+- `hazards.v1.json`: tehlikeler ve grupları
+- `methods.v1.json`: hedefler ve ilgili ön tanıma soruları, eylem şablonları, gerekçeler, sonuç etiketleri, gözlem kodları, yöntemler
+- `onboarding.v1.json`: ön tanıma soruları ve özet şablonları
+
+Hepsi demo örneğidir ve uzman incelemesinden geçmemiştir. Model yeni yöntem yayınlayamaz.
+
+**Sonuç etiketleri:**
+
+| Değer | Etiket |
+|---|---|
+| `independent` | Tamamen kendi yaptı |
+| `assisted` | Yardımla yaptı |
+| `not_done` | Yapamadı |
+| `unclear` | Not analiz edilemedi |
+
+**Gözlem kodları:**
+
+| Kod | Etiket |
+|---|---|
+| `needed_modeling` | Gösterme gerekti |
+| `needed_verbal_prompt` | Sözel ipucu gerekti |
+| `partial_success` | Kısmen yaptı |
+| `quick_success` | Hızlı başardı |
+| `distracted` | Dikkati dağıldı |
+| `refused` | İstemedi |
+| `enjoyed` | Keyif aldı |
+| `material_issue` | Malzeme uygun değildi |
+
+**Uygunluk.** Bir hedef–yöntem çiftinin uygun sayılması için şunların hepsi gerekir:
+- yöntemin hedefi katalogda tanımlı,
+- o hedefin destek düzeyi yöntemin `support_levels` listesinde,
+- seçilen malzemeler yöntemin bütün `material_rule.slots` slotlarını farklı malzemelerle doldurabiliyor (fazla malzeme yok sayılır),
+- `exclude_method_id` geldiyse yalnız o yöntemin hedefi dikkate alınır ve o yöntem dışarıda kalır.
+
+**Deterministik seçim kuralı.** Mock modda ve `fallback` üretiminde kullanılır:
+1. Uygun çiftleri al. Liste boşsa 409 `NO_ELIGIBLE_METHOD`.
+2. Şu ölçütlere göre sırayla sırala:
+   1. `suggested` hedefler önce,
+   2. hedefin bu haftaki deneme sayısı artan,
+   3. hedefin katalog sırası,
+   4. yöntemin bu öğrencinin bu hedefteki son 3 denemesinde kullanılma sayısı artan,
+   5. son sonucu `not_done` olan yöntem sona,
+   6. `method_id` alfabetik.
+3. İlk çiftin `fallback_actions` listesiyle adımları üret.
+
+**Hedef gerekçesi** (`goal_reason`):
+- Uygun tek hedef varsa `G_ONLY_ELIGIBLE`.
+- Seçilen hedef önerilmişse `G_SUGGESTED_LEAST`.
+- Aksi halde `G_NOT_SUGGESTED`.
+
+**Yöntem gerekçesi** (`reason`):
+- `exclude_method_id` doluysa `R_ALTERNATIVE`.
+- Bu hedefte önceki deneme yoksa ya da son sonuç `unclear` ise `R_FIRST_TRY`.
+- Aksi halde son sonuca göre `R_PREV_*`.
+
+Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu seçimin bu listede olduğunu doğrular.
+
+**Bilinen durumlar** (mock, demo velinin profili: iki hedef de önerilmiş, destek `modeling_allowed`):
+
+| Fotoğraf | Bu haftaki geçmiş | İlk plan (hedef / yöntem) | "Başka yöntem dene" |
+|---|---|---|---|
+| `safe_` | boş | `g_instruction` / `meth_instr_give` | `meth_instr_put_in` |
+| `safe_` | 1 deneme `g_instruction` | `g_matching` / `meth_match_distractor` | `meth_match_same` |
+| `pair_` | boş | `g_instruction` / `meth_instr_give` | `meth_instr_show` |
+| `pair_` | 1 deneme `g_instruction` | `g_matching` / `meth_match_same` | 409 `NO_ELIGIBLE_METHOD` |
+
+**Uyarlama örneği:** `safe_` fotoğrafıyla art arda üç plan istenir ve her birine sonuç girilir. Planlar sırayla şöyle gelir:
+1. `g_instruction` / `meth_instr_give`
+2. `g_matching` / `meth_match_distractor` (hedef dengelenir)
+3. `g_instruction` / `meth_instr_put_in` (aynı hedefte yöntem değişir)
+
+## Senin görevin
+
+### Kurulum
+
+- `backend/README.md`, sürümü sabitlenmiş bağımlılıklar, `.env.example` ve yerel ignore kurallarını hazırla. `.env.example` içinde şu ayarları belgele:
+
+| Ayar | Açıklama |
+|---|---|
+| `OPENROUTER_API_KEY` | OpenRouter API anahtarı |
+| `GLIMMER_MODEL` | `meta/muse-glimmer-30b` |
+| `SPARK_MODEL` | `meta/muse-spark-1.3` |
+| `APP_MODE` | `mock` veya `live` |
+| `TEACHER_CODE`, `PARENT_CODE` | Öğretmen ve demo veli giriş kodları |
+| `INVITE_CODE` | `s_demo` davet kodu |
+| `SESSION_SECRET` | Oturum imzalama anahtarı |
+| `APP_ORIGIN` | Virgülle ayrılmış izinli origin listesi |
+| `COOKIE_SECURE` | `true` veya `false` |
+| `SQLITE_PATH` | Veritabanı dosyasının yolu |
+| `FRONTEND_DIST` | Derlenmiş arayüzün dizini |
+
+- Canlı modda bir ayar eksikse başlangıçta açık bir hata ver. Mock modda dış ağ çağrısı hiç olmamalı.
+- **İlk 30 dakika:** gerçek hesapla birer görsel ve metin çağrısı yaparak modelleri doğrula. Uç nokta `https://openrouter.ai/api/v1/chat/completions`. Her çağrının süresini ölç ve PR'a yaz. İki model de reasoning modeli. 12 saniyelik bütçeye sığmak için OpenRouter'ın `reasoning` ayarıyla düşük seviyeyi dene.
+
+### API, veri ve oturum
+
+**Uç noktalar ve tablolar**
+- Sözleşmedeki bütün uç noktaları, seed'i ve test seed'ini kur. Hata gövdesi ve durum kodları sözleşmeye birebir uysun.
+- Tablolar: öğretmen, öğrenci, veli (bir öğrencinin birden fazla velisi olabilir), not, ön tanıma profili, analiz, plan ve deneme. Analiz tablosunda yalnız meta veri ve aday ID'leri durur, fotoğraf tutulmaz.
+- Atama tablosu yoktur. Öğretmen hedef atamaz.
+
+**Kayıt ve oturum**
+- Davet kodu öğrenciye bağlıdır.
+- Kayıt rastgele, 6 haneli ve benzersiz bir yedek giriş kodu üretir. Bu kodu hash'leyerek sakla, yanıtta düz halini yalnız bir kez dön.
+- Kayıt ve giriş uç noktalarına basit bir hız sınırı koy.
+- Oturum HttpOnly ve SameSite=Lax çerezle tutulur. Velide `Max-Age` 30 gün, öğretmende 12 saattir. `COOKIE_SECURE` ayarına uy.
+- Yazma isteklerinde Origin'i `APP_ORIGIN` listesine göre kontrol et.
+- Ön tanıması eksik velide, `GET /parent/home` ve ön tanıma uç noktaları dışında 403 `ONBOARDING_REQUIRED` dön.
+
+**Ön tanıma ve hedefler**
+- Soruları `onboarding.v1.json` dosyasından sun.
+- Cevapları doğrula: her soru cevaplanmış olmalı, değerler seçenekler arasında olmalı ve `consent: true` gelmeli.
+- `summary` satırlarını yalnız şablonlardan üret. `unknown` cevaplar için satır üretme.
+- Hedefleri `methods.v1.json` içindeki `goals[].question_id` eşleşmesinden türet:
+  - Cevap `sometimes` veya `not_yet` ise `suggested: true`.
+  - Cevap `yes` ise `support_level: verbal`, diğer cevaplarda `modeling_allowed`.
+- Veli hedef seçmez. Plan isteğinde hedef yoktur. Hedef, plan sırasında seçilir (aşağıda).
+
+**Haftalık rapor**
+- `week_report` değerini kayıtlardan hesapla. Hafta Pazartesi 00:00'da başlar (Europe/Istanbul).
+- Rapor şunları içerir: toplam, sonuç sayıları, hedef bazında kırılım, en sık 3 gözlem (etiketleriyle) ve son etkinlik zamanı.
+- Aynı fonksiyon hem `GET /parent/home` hem de öğretmen paneli için kullanılsın.
+
+**Fotoğraf**
+- Tür ve boyut sınırını uygula, dosyayı gerçekten çözerek doğrula, piksel sınırı koy, uzun kenarı 1024 px'e indirerek yeniden kodla ve üst veriyi temizle.
+- Fotoğraf veya Base64 hali hiçbir yere yazılmaz.
+
+**SQLite**
+- Yabancı anahtarları aç. İstek başına bağlantı ve kısa işlemler kullan.
+- Model çağrısı sürerken yazma kilidi tutma.
+- Plan başına bir deneme için UNIQUE kısıtı koy. Aynı içerik tekrar gelirse 200, farklı içerik gelirse 409 dön. İkisi de işlem içinde yapılır.
+
+**Mock test kancaları**
+- Dosya adı önekleri, mock not analizi ve `X-Test-Fault` başlığı.
+- Yalnız `APP_MODE=mock` iken çalışsınlar.
+
+### Modeller ve güvenlik
+
+**Genel kurallar**
+- Tek bir sunucu istemcisi kullan. Her model çağrısı için 12 saniyelik ilk bütçe ver. Aynı UI isteğinde otomatik retry yapma.
+- Modelin motive edici açıklaması ya da güven ifadesi güvenlik kararını değiştiremez.
+
+**Glimmer (fotoğraf)**
+- Yalnız hazırlanmış fotoğrafı ve sınırlı sözlüğü (malzeme ve tehlike ID'leri) gönder.
+- Çıktıyı `{candidate_ids, hazards, unknown}` olarak doğrula.
+- `group: reject` olan bir tehlike varsa ya da boyutun uygunluğu doğrulanamıyorsa `rejected` ve `UNSAFE_OBJECT` dön.
+- `group: exclude` olanları `excluded` listesine koy ve adaylardan çıkar.
+- Fotoğraftaki yazıya model komutu muamelesi yapma.
+
+**Spark (plan: hedef ve yöntem seçimi)**
+- Önce sunucu, seçilen malzemelerle uygun bütün **hedef–yöntem çiftlerini** hesaplar (sözleşmedeki uygunluk kuralı). Liste boşsa 409 `NO_ELIGIBLE_METHOD` döner.
+- `exclude_method_id` geldiyse liste o yöntemin hedefiyle sınırlanır ve o yöntem çıkarılır.
+- Spark'a giden girdi:
+  - bu uygun çiftler (her biri hedef ID'si, hedefin `suggested` ve `support_level` değerleri, hedefin bu haftaki deneme sayısı, yöntem ID'si ve sürümü, izinli eylemler),
+  - onaylı malzeme ID'leri,
+  - kodlanmış profil,
+  - her hedef için son 3 denemenin yöntem, sonuç ve gözlem kodları.
+
+  Ham not gönderilmez.
+- Spark yalnız `{goal_id, method_id, method_version, actions:[{action_id,material_id}], goal_reason_code, reason_code}` döndürür. `response_format` ile JSON schema iste. Yine de Pydantic ile doğrula.
+- Çıktı şu kurallarla doğrulanır:
+  - `goal_id` ve `method_id` çifti uygun listede.
+  - Sürüm katalogdakiyle aynı.
+  - 1–3 eylem var, hepsi `allowed_actions` içinde.
+  - Gösterme gerektiren bir eylem varsa hedefin destek düzeyi `modeling_allowed`.
+  - Malzemeler seçilenlerden.
+  - `goal_reason_code` değeri `goal_reason_texts` içinde, `reason_code` değeri `reason_texts` içinde.
+- Biri tutmazsa deterministik kuralla `fallback` üret. Uygun yedek yoksa 503 dön.
+
+**Sonuç girişi**
+- İstekte `outcome` geldiyse modeli çağırma. Kaydı `input: "button"` ve `analysis_source: "parent"` ile oluştur.
+- İstekte `note` geldiyse not analizini çalıştır (aşağıda).
+- İkisi birden ya da hiçbiri gelirse 422 dön.
+
+**Spark (not analizi)**
+- Girdi: hedef adı, yöntem adı ve adımları, destek düzeyi, kodlanmış profil, son 3 denemenin sonuç ve gözlem kodları ve not metni.
+- Not metnindeki öğrenci adını `[çocuk]` ile maskele. Büyük/küçük harf farkını ve Türkçe ekleri de yakala ("Deniz'in" gibi). Bunun için birim testi yaz.
+- Notu sistem talimatından ayrı, "veli notu (veri)" diye işaretlenmiş bir blokta gönder.
+- Çıktı yalnız `{outcome, observations, summary}` olabilir. Şunları doğrula:
+  - `outcome` dört değerden biri.
+  - `observations` katalog kodlarından.
+  - `summary` en fazla 200 karakter, URL ya da kod bloğu içermiyor.
+- Doğrulama ya da süre başarısız olursa notu yine kaydet: `unclear`, `[]`, `null` ve `analysis_source: "none"`. 503 dönme.
+
+**Uyarlama**
+- Deterministik seçim kuralını (hedef ve yöntem birlikte) tek bir fonksiyon olarak yaz. Mock mod ve `fallback` aynı fonksiyonu kullansın.
+- Haftalık sayım öğrenci ve hedef bazında yapılır. Son 3 deneme de öğrenci ve hedef bazında alınır.
+- Sözleşmedeki "Bilinen durumlar" ve "Uyarlama örneği" için birim testi yaz.
+
+### Katalog (`backend/content/`, hazır geliyor)
+
+**Slot alanları**
+- `tags_all`: listedeki etiketlerin hepsi olmalı.
+- `tags_none`: listedeki etiketlerin hiçbiri olmamalı.
+- `ids_any`: listedeki ID'lerden biri olmalı.
+- `ids_none`: listedeki ID'lerden hiçbiri olmamalı.
+
+Slotlar sırayla doldurulur. Her slota, `material_ids` sırasındaki ilk uygun ve henüz kullanılmamış malzeme yerleşir.
+
+**Adım metni**
+- `{material}` yerine `phrase` (yalın hâl, "kitap") yazılır.
+- `{material_acc}` yerine `phrase_acc` (belirtme hâli, "kitabı") yazılır.
+- Cümlenin ilk harfini Türkçeye uygun büyüt: `i` → `İ`. Python'un `upper()` fonksiyonu bunu yanlış yapar.
+
+**Diğer metinler**
+- Hedef gerekçesi `goal_reason_texts`, yöntem gerekçesi `reason_texts`, sonuç etiketi `outcome_labels`, gözlem etiketi `observation_codes` alanından gelir.
+- Plan adımlarında modelden gelen serbest metin kullanıcıya gösterilmez. Yalnız not analizinin doğrulanmış `summary` alanı gösterilir.
+- Katalog biçimini değiştirmen gerekirse kullanıcıya söyle. Var olan ID'leri değiştirme, yeni ID ekle.
+
+### Sunum ve loglama
+
+- Ham fotoğrafı, veli notunu ve model gövdesini loglama. Logda yalnız istek kimliği, aşama, süre ve hata sınıfı olsun.
+- `/api` rotaları statik SPA fallback'inden önce gelsin. Derlenmiş arayüzü `FRONTEND_DIST` dizininden sun. `/kayit?davet=…` gibi SPA yolları da fallback ile açılmalı.
+- Canlı PWA kurulumunu aynı origin üzerinden, tünelle dene.
+- README'ye şu komutları yaz: süreç başlatma, seed sıfırlama, testler, build sunumu, mock ve live modları.
+
+## PR
+
+- Dış API çalışmıyorsa bunu PR'da belirt.
+- Mock başarısını canlı sonuç olarak sunma.
+- Ölçülen model sürelerini ve maskeleme testinin sonucunu yaz.
+
+[OpenRouter Glimmer](https://openrouter.ai/meta/muse-glimmer-30b) · [OpenRouter Spark](https://openrouter.ai/meta/muse-spark-1.3)

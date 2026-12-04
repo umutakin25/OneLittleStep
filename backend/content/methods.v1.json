@@ -1,0 +1,318 @@
+{
+  "catalog_version": "2026-12-04.demo",
+  "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir; gerçek kullanım için özel eğitim uzmanı onayı gerekir. Adım metinleri yalnız buradaki eylem şablonlarından üretilir: {material} malzemenin 'phrase', {material_acc} 'phrase_acc' alanıyla doldurulur; cümle başındaki ilk harf büyütülür.",
+  "goals": [
+    {
+      "id": "g_instruction",
+      "title": "Tek adımlı yönergeye uyma",
+      "question_id": "q_one_step"
+    },
+    {
+      "id": "g_matching",
+      "title": "Aynı nesneleri eşleştirme",
+      "question_id": "q_matching"
+    }
+  ],
+  "actions": {
+    "a_place": {
+      "text": "Masaya bir {material} koyun ve çocuğun dikkatini çekin.",
+      "requires_support": null
+    },
+    "a_say_give": {
+      "text": "Elinizi uzatıp \"{material_acc} ver\" deyin ve 5 saniye bekleyin.",
+      "requires_support": null
+    },
+    "a_model_give": {
+      "text": "Önce {material_acc} kendiniz alıp uzatarak gösterin, sonra yönergeyi tekrarlayın.",
+      "requires_support": "modeling_allowed"
+    },
+    "a_say_show": {
+      "text": "\"{material_acc} göster\" deyin ve parmağıyla göstermesini 5 saniye bekleyin.",
+      "requires_support": null
+    },
+    "a_model_point": {
+      "text": "Önce {material_acc} kendiniz parmağınızla gösterin, sonra yönergeyi tekrarlayın.",
+      "requires_support": "modeling_allowed"
+    },
+    "a_say_put_in": {
+      "text": "\"{material_acc} kaseye koy\" deyin ve 5 saniye bekleyin.",
+      "requires_support": null
+    },
+    "a_model_put_in": {
+      "text": "Önce {material_acc} kaseye kendiniz koyarak gösterin, çıkarın ve yönergeyi tekrarlayın.",
+      "requires_support": "modeling_allowed"
+    },
+    "a_split_pair": {
+      "text": "{material} çiftini ayırın: birini masaya koyun, diğerini elinizde tutun.",
+      "requires_support": null
+    },
+    "a_place_distractor": {
+      "text": "Masadaki eşin yanına bir {material} koyun.",
+      "requires_support": null
+    },
+    "a_say_find_same": {
+      "text": "Elinizdekini gösterip \"Aynısını bul\" deyin ve 5 saniye bekleyin.",
+      "requires_support": null
+    },
+    "a_model_match": {
+      "text": "{material} çiftini bir kez kendiniz yan yana koyarak eşleyin, sonra ayırıp tekrar isteyin.",
+      "requires_support": "modeling_allowed"
+    }
+  },
+  "reason_texts": {
+    "R_FIRST_TRY": "Bu hedef için ilk etkinlik; en sade yöntemle başlandı.",
+    "R_PREV_INDEPENDENT": "Önceki denemede bağımsız başardı; aynı hedef için farklı bir yöntem seçildi.",
+    "R_PREV_ASSISTED": "Önceki denemede yardımla yaptı; aynı destek düzeyinde farklı bir yöntem seçildi.",
+    "R_PREV_NOT_DONE": "Önceki denemede yapamadı; daha sade bir yöntem seçildi.",
+    "R_ALTERNATIVE": "Ebeveynin isteğiyle önceki yöntem dışarıda bırakıldı."
+  },
+  "goal_reason_texts": {
+    "G_SUGGESTED_LEAST": "Ön tanımada önerilen alanlardan, bu hafta en az çalışılanı.",
+    "G_ONLY_ELIGIBLE": "Bu malzemelerle yapılabilecek alan bu.",
+    "G_NOT_SUGGESTED": "Malzemeler önerilen alanlara uymadı; uygun başka bir alan seçildi."
+  },
+  "outcome_labels": {
+    "independent": "Tamamen kendi yaptı",
+    "assisted": "Yardımla yaptı",
+    "not_done": "Yapamadı",
+    "unclear": "Not analiz edilemedi"
+  },
+  "observation_codes": {
+    "needed_modeling": "Gösterme gerekti",
+    "needed_verbal_prompt": "Sözel ipucu gerekti",
+    "partial_success": "Kısmen yaptı",
+    "quick_success": "Hızlı başardı",
+    "distracted": "Dikkati dağıldı",
+    "refused": "İstemedi",
+    "enjoyed": "Keyif aldı",
+    "material_issue": "Malzeme uygun değildi"
+  },
+  "methods": [
+    {
+      "id": "meth_instr_give",
+      "version": 1,
+      "goal_id": "g_instruction",
+      "title": "\"Ver\" yönergesi",
+      "purpose": "Tek adımlı sözel yönergeye uyma: istenen nesneyi yetişkine verme.",
+      "duration_min": 5,
+      "support_levels": [
+        "verbal",
+        "modeling_allowed"
+      ],
+      "allowed_actions": [
+        "a_place",
+        "a_say_give",
+        "a_model_give"
+      ],
+      "material_rule": {
+        "count": 1,
+        "slots": [
+          {
+            "tags_all": [
+              "graspable"
+            ]
+          }
+        ]
+      },
+      "fallback_actions": [
+        {
+          "action_id": "a_place",
+          "slot": 0
+        },
+        {
+          "action_id": "a_say_give",
+          "slot": 0
+        }
+      ],
+      "source": "Ekip demo örneği",
+      "review_status": "demo_example",
+      "approved_at": null
+    },
+    {
+      "id": "meth_instr_show",
+      "version": 1,
+      "goal_id": "g_instruction",
+      "title": "\"Göster\" yönergesi",
+      "purpose": "Tek adımlı sözel yönergeye uyma: istenen nesneyi parmakla gösterme.",
+      "duration_min": 5,
+      "support_levels": [
+        "verbal",
+        "modeling_allowed"
+      ],
+      "allowed_actions": [
+        "a_place",
+        "a_say_show",
+        "a_model_point"
+      ],
+      "material_rule": {
+        "count": 1,
+        "slots": [
+          {
+            "tags_all": [
+              "graspable"
+            ]
+          }
+        ]
+      },
+      "fallback_actions": [
+        {
+          "action_id": "a_place",
+          "slot": 0
+        },
+        {
+          "action_id": "a_say_show",
+          "slot": 0
+        }
+      ],
+      "source": "Ekip demo örneği",
+      "review_status": "demo_example",
+      "approved_at": null
+    },
+    {
+      "id": "meth_instr_put_in",
+      "version": 1,
+      "goal_id": "g_instruction",
+      "title": "\"Kaseye koy\" yönergesi",
+      "purpose": "Tek adımlı sözel yönergeye uyma: nesneyi kaba yerleştirme.",
+      "duration_min": 10,
+      "support_levels": [
+        "verbal",
+        "modeling_allowed"
+      ],
+      "allowed_actions": [
+        "a_place",
+        "a_say_put_in",
+        "a_model_put_in"
+      ],
+      "material_rule": {
+        "count": 2,
+        "slots": [
+          {
+            "ids_any": [
+              "m_bowl"
+            ]
+          },
+          {
+            "tags_all": [
+              "graspable"
+            ],
+            "ids_none": [
+              "m_bowl"
+            ]
+          }
+        ]
+      },
+      "fallback_actions": [
+        {
+          "action_id": "a_place",
+          "slot": 0
+        },
+        {
+          "action_id": "a_place",
+          "slot": 1
+        },
+        {
+          "action_id": "a_say_put_in",
+          "slot": 1
+        }
+      ],
+      "source": "Ekip demo örneği",
+      "review_status": "demo_example",
+      "approved_at": null
+    },
+    {
+      "id": "meth_match_same",
+      "version": 1,
+      "goal_id": "g_matching",
+      "title": "Aynısını bul",
+      "purpose": "Tek seçenek arasından aynı nesneyi eşleştirme.",
+      "duration_min": 5,
+      "support_levels": [
+        "verbal",
+        "modeling_allowed"
+      ],
+      "allowed_actions": [
+        "a_split_pair",
+        "a_say_find_same",
+        "a_model_match"
+      ],
+      "material_rule": {
+        "count": 1,
+        "slots": [
+          {
+            "tags_all": [
+              "pair"
+            ]
+          }
+        ]
+      },
+      "fallback_actions": [
+        {
+          "action_id": "a_split_pair",
+          "slot": 0
+        },
+        {
+          "action_id": "a_say_find_same",
+          "slot": 0
+        }
+      ],
+      "source": "Ekip demo örneği",
+      "review_status": "demo_example",
+      "approved_at": null
+    },
+    {
+      "id": "meth_match_distractor",
+      "version": 1,
+      "goal_id": "g_matching",
+      "title": "Seçenekler arasından aynısı",
+      "purpose": "Bir çeldirici nesne varken aynı nesneyi eşleştirme.",
+      "duration_min": 10,
+      "support_levels": [
+        "verbal",
+        "modeling_allowed"
+      ],
+      "allowed_actions": [
+        "a_split_pair",
+        "a_place_distractor",
+        "a_say_find_same",
+        "a_model_match"
+      ],
+      "material_rule": {
+        "count": 2,
+        "slots": [
+          {
+            "tags_all": [
+              "pair"
+            ]
+          },
+          {
+            "tags_all": [
+              "graspable"
+            ],
+            "tags_none": [
+              "pair"
+            ]
+          }
+        ]
+      },
+      "fallback_actions": [
+        {
+          "action_id": "a_split_pair",
+          "slot": 0
+        },
+        {
+          "action_id": "a_place_distractor",
+          "slot": 1
+        },
+        {
+          "action_id": "a_say_find_same",
+          "slot": 0
+        }
+      ],
+      "source": "Ekip demo örneği",
+      "review_status": "demo_example",
+      "approved_at": null
+    }
+  ],
+  "goal_rules": "Hedef önerisi: ilgili sorunun cevabı 'sometimes' veya 'not_yet' ise suggested=true. Destek düzeyi: cevap 'yes' ise verbal, aksi halde modeling_allowed. Veli hedef seçmez; hedef ve yöntemi sistem (Spark ya da deterministik kural) birlikte seçer."
+}

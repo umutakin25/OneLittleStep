@@ -1,0 +1,76 @@
+{
+  "catalog_version": "2026-12-04.demo",
+  "note": "group=reject: yutulabilir nesne; fotoğraf yolu kapanır (status=rejected, UNSAFE_OBJECT). group=exclude: keskin/sıcak/cam/ilaç/kimyasal/kablo; etkinliğe alınmaz, 'excluded' listesinde döner, analiz ready kalabilir. Liste sunucuda denetlenir, model kararı bunu geçersiz kılamaz.",
+  "hazards": [
+    {
+      "id": "h_battery",
+      "label": "Pil (özellikle düğme pil)",
+      "group": "reject"
+    },
+    {
+      "id": "h_button",
+      "label": "Düğme",
+      "group": "reject"
+    },
+    {
+      "id": "h_bead",
+      "label": "Boncuk",
+      "group": "reject"
+    },
+    {
+      "id": "h_coin",
+      "label": "Bozuk para",
+      "group": "reject"
+    },
+    {
+      "id": "h_magnet",
+      "label": "Mıknatıs",
+      "group": "reject"
+    },
+    {
+      "id": "h_small_part",
+      "label": "Ağza sığabilecek küçük parça",
+      "group": "reject"
+    },
+    {
+      "id": "h_knife",
+      "label": "Bıçak",
+      "group": "exclude"
+    },
+    {
+      "id": "h_scissors",
+      "label": "Makas",
+      "group": "exclude"
+    },
+    {
+      "id": "h_sharp",
+      "label": "Diğer keskin veya sivri nesne",
+      "group": "exclude"
+    },
+    {
+      "id": "h_glass",
+      "label": "Cam veya kırılabilir nesne",
+      "group": "exclude"
+    },
+    {
+      "id": "h_hot",
+      "label": "Ocak, sıcak yüzey veya sıcak sıvı",
+      "group": "exclude"
+    },
+    {
+      "id": "h_medicine",
+      "label": "İlaç",
+      "group": "exclude"
+    },
+    {
+      "id": "h_chemical",
+      "label": "Temizlik ürünü veya kimyasal",
+      "group": "exclude"
+    },
+    {
+      "id": "h_cord",
+      "label": "Kablo, ip veya boğulma riski taşıyan uzun şerit",
+      "group": "exclude"
+    }
+  ]
+}

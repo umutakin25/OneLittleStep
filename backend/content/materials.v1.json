@@ -1,0 +1,84 @@
+{
+  "catalog_version": "2026-12-04.demo",
+  "note": "Demo örneği. Ekipçe seçilmiş, yutulamayacak büyüklükte, kırılmaz ev nesneleri. Glimmer'a giden sınırlı nesne sözlüğü budur. 'label' arayüzde, 'phrase' (yalın) ve 'phrase_acc' (belirtme hâli) adım şablonlarında kullanılır.",
+  "materials": [
+    {
+      "id": "m_cloth",
+      "label": "Bez / küçük havlu",
+      "tags": [
+        "graspable",
+        "soft"
+      ],
+      "phrase": "bez",
+      "phrase_acc": "bezi"
+    },
+    {
+      "id": "m_notebook",
+      "label": "Defter",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "defter",
+      "phrase_acc": "defteri"
+    },
+    {
+      "id": "m_book",
+      "label": "Kitap",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "kitap",
+      "phrase_acc": "kitabı"
+    },
+    {
+      "id": "m_bowl",
+      "label": "Plastik kase",
+      "tags": [
+        "graspable",
+        "container"
+      ],
+      "phrase": "kase",
+      "phrase_acc": "kaseyi"
+    },
+    {
+      "id": "m_cup_pair",
+      "label": "İki aynı plastik bardak",
+      "tags": [
+        "graspable",
+        "pair"
+      ],
+      "phrase": "bardak",
+      "phrase_acc": "bardağı"
+    },
+    {
+      "id": "m_sock_pair",
+      "label": "Çorap çifti",
+      "tags": [
+        "graspable",
+        "pair",
+        "soft"
+      ],
+      "phrase": "çorap",
+      "phrase_acc": "çorabı"
+    },
+    {
+      "id": "m_spoon",
+      "label": "Yemek kaşığı",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "kaşık",
+      "phrase_acc": "kaşığı"
+    },
+    {
+      "id": "m_ball",
+      "label": "Büyük yumuşak top",
+      "tags": [
+        "graspable",
+        "soft"
+      ],
+      "phrase": "top",
+      "phrase_acc": "topu"
+    }
+  ]
+}
