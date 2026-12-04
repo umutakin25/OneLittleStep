@@ -217,9 +217,23 @@ def test_risky_photo_then_manual(parent_page: Page, base, prefix, message):
     p.on("request", lambda r: plans.append(r) if r.url.endswith("/parent/plans") else None)
     ui.btn(p, "Listeden seç").or_(p.get_by_role("link", name="Listeden seç")).first.click()
     expect(p.get_by_text("Malzemeleri seç")).to_be_visible()
-    p.get_by_text("Kitap", exact=True).click()
+    p.get_by_role("button", name="Kitap", exact=True).click()
     ui.confirm_and_prepare(p)
     assert plans and json.loads(plans[-1].post_data)["analysis_id"] is None
+
+
+def test_manual_selection_from_photo_page(parent_page: Page, base):
+    p = parent_page
+    ui.login_api(p, base, "parent", PARENT_CODE)
+    p.goto(base + "/ebeveyn/fotograf")
+    ui.btn(p, "Malzemeyi elle seç").click()
+    expect(p.get_by_text("Malzemeleri seç").first).to_be_visible()
+    with p.expect_response(lambda r: r.url.endswith("/parent/plans")) as resp:
+        p.get_by_role("button", name="Kitap", exact=True).click()
+        ui.confirm_and_prepare(p)
+    body = json.loads(resp.value.request.post_data)
+    assert body["analysis_id"] is None and body["material_ids"] == ["m_book"]
+    assert resp.value.json()["goal_reason"] == o.goal_reason_text("G_ONLY_ELIGIBLE")
 
 
 def test_scissors_excluded_notice(parent_page: Page, base):
@@ -233,16 +247,33 @@ def test_scissors_excluded_notice(parent_page: Page, base):
 
 
 def test_wrong_type_and_size_errors(parent_page: Page, base):
+    """GIF → 415. Büyük dosya: istemci çözebildiği >5 MiB fotoğrafı küçültür (tasarım gereği),
+    bu yüzden çözülemeyen 5 MiB üstü bir dosya ile 413 yolu denenir."""
+    p = parent_page
+    ui.login_api(p, base, "parent", PARENT_CODE)
+    files = [
+        str(ui.photo_path("safe_badtype.gif")),
+        {"name": "safe_huge.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff" + b"x" * (5 * 1024 * 1024 + 10)},
+    ]
+    for f in files:
+        p.goto(base + "/ebeveyn/fotograf")
+        with p.expect_response(lambda r: r.url.endswith("/parent/analyses")) as resp:
+            ui.gallery_input(p).set_input_files(f)
+            ui.btn(p, "Malzemeleri bul").click()
+        assert resp.value.status in (413, 415), resp.value.status
+        expect(p.get_by_role("alert").first).to_be_visible()
+        expect(p).to_have_url(re.compile(r"/ebeveyn/fotograf$"))
+
+
+def test_oversize_decodable_photo_is_shrunk_client_side(parent_page: Page, base):
     p = parent_page
     ui.login_api(p, base, "parent", PARENT_CODE)
     p.goto(base + "/ebeveyn/fotograf")
-    for name in ("safe_badtype.gif", "safe_oversize.jpg"):
-        ui.upload(p, name, via="gallery")
-        btn = ui.btn(p, "Malzemeleri bul")
-        if btn.count():
-            btn.click()
-        expect(p.get_by_role("alert").first).to_be_visible()
-        expect(p).to_have_url(re.compile(r"/ebeveyn/fotograf$"))
+    with p.expect_response(lambda r: r.url.endswith("/parent/analyses")) as resp:
+        ui.gallery_input(p).set_input_files(str(ui.photo_path("safe_oversize.jpg")))
+        ui.btn(p, "Malzemeleri bul").click()
+    assert resp.value.status == 200, resp.value.status  # sunucuya 5 MiB altı gitti
+    expect(p.get_by_text("Tanınan malzemeler").first).to_be_visible()
 
 
 # ---------------------------------------------------------------- uyarlama ve alternatif

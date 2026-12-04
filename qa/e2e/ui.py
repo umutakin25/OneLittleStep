@@ -61,8 +61,10 @@ def complete_onboarding_ui(page: Page) -> None:
     page.get_by_role("checkbox").first.check()
     expect(start).to_be_enabled()
     start.click()
-    for _ in range(7):
+    for i in range(1, 8):
+        expect(page.get_by_text(f"{i}/7", exact=True)).to_be_visible()
         page.get_by_role("radio").first.check()
+        expect(btn(page, "Devam et")).to_be_enabled()
         btn(page, "Devam et").click()
     expect(page.get_by_text("Başlangıç notları")).to_be_visible(timeout=10000)
 

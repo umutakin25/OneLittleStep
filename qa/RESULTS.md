@@ -2,6 +2,92 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 2 · Entegrasyon: `verify/integration` (2026-12-05)
+
+### Ortam ve commit'ler
+
+| Öğe | Değer |
+|---|---|
+| Entegrasyon dalı | `verify/integration` @ `13cc476` (yerel; push engeli, aşağıda) |
+| Taban | `origin/main` @ `1aa20c79174e94d717b22863f27d1737e1b2deb6` |
+| Backend | `origin/feat/backend` @ `bef26e8cc4a53c48a43b380163185cc2c13f1428` |
+| Frontend | `origin/feat/frontend` @ `559b3d2a2fa96b33c08e332fadecca7041ce01d5` |
+| QA | `qa/e2e` (testlerin bu commit'teki hali) |
+| İşletim sistemi | macOS (Darwin 25.6, arm64) |
+| Araçlar | Python 3.12.16, Node v26.14.0, npm 11, Playwright Chromium (headless shell 159) |
+| Mod | Frontend `npm run build` (üretim → live API istemcisi, gerçek backend'e gider). Backend **APP_MODE=mock**, her test için geçici SQLite, `FRONTEND_DIST` ile tek origin |
+
+Birleştirme çakışmasız oldu: `main` + `feat/backend` + `feat/frontend` + `qa/`.
+
+### Komutlar
+
+```
+git fetch origin
+git switch -c verify/integration origin/main
+git merge --no-ff origin/feat/backend
+git merge --no-ff origin/feat/frontend
+git checkout qa/e2e -- qa
+git commit -m "qa: entegrasyon için qa/ içeriği"
+cd frontend; npm ci; npm run build; npm test
+cd ..\backend; python -m venv .venv; .\.venv\Scripts\python -m pip install -r requirements-dev.txt
+cd ..\qa; python -m venv .venv; .\.venv\Scripts\python -m pip install -r requirements.txt
+python -m playwright install chromium
+python -m pytest -q
+```
+
+| Adım | Sonuç |
+|---|---|
+| `npm ci` | geçti |
+| `npm run build` (`tsc -b && vite build`) | geçti: 351 kB JS, `sw.js`, `manifest.webmanifest` |
+| `npm test` (frontend vitest) | 30 geçti |
+| `python -m pytest -q` (qa: api + e2e) | **161 geçti, 4 kaldı, 1 xfail** |
+
+### Arayüz kontrolleri (Playwright, 390 px, ayrı öğretmen ve veli bağlamları; backend mock)
+
+| Kontrol | Durum |
+|---|---|
+| QR bağlantısı `/kayit?davet=…` davet alanını dolduruyor; kayıt → yedek kod kartı → ön tanıma (7 soru, onaysız "Başlayalım" kapalı) → özet → ana sayfa | geçti |
+| Profil'den çıkış → yedek kodla girişte `/ebeveyn` | geçti |
+| Elle `/kayit`: alan boş; hatalı davet kodunda hata, sayfada kalıyor | geçti |
+| Ön tanıması eksik veli `/ebeveyn` → `/tanisma` | geçti |
+| Kamera girişinde `capture="environment"`, galeri girişinde `capture` yok; `accept` jpeg/png/webp | geçti |
+| Düğme yolu: kamera → Malzemeleri bul → onay → "Ver" yönergesi → Yardımla yaptı → Kaydedildi, `analysis_source: parent`, "Bu hafta 1 etkinlik"; tarayıcı Geri yeni kayıt göndermiyor; öğretmen panelinde kayıt | geçti |
+| Veli ve öğretmen haftalık raporu aynı | geçti |
+| Not yolu: galeri (PNG) → "Kendi cümlelerimle anlatayım" → mikrofon (sahte SpeechRecognition) → metin alana geldi → Öğretmene gönder, `analysis_source: mock`, gözlem hapı ve otomatik özet görünüyor; öğretmen panelinde gözlem | geçti |
+| Sesle anlatım ağ kaydı: `/parent/attempts` yalnız JSON `{plan_id, note}`; ses içerik türü yok; multipart yalnız `/parent/analyses` | geçti |
+| `X-Test-Fault: spark_timeout` ile not → "Notunuz kaydedildi, otomatik özet oluşturulamadı" | geçti |
+| Makaslı foto: "… güvenlik için etkinliğe alınmadı" | geçti |
+| GIF 415 ve çözülemeyen 5 MiB üstü dosya 413 → fotoğraf ekranında hata | geçti |
+| Çözülebilen 5 MiB üstü foto istemcide küçültülüp gönderiliyor (sunucu 200) | geçti |
+| "Malzemeyi elle seç" → katalog → plan (`analysis_id: null`, `G_ONLY_ELIGIBLE`) | geçti |
+| Riskli foto (unsafe/unknown/invalid/timeout) → doğru mesaj, görsel kaldırıldı, "Yeniden çek" ve "Listeden seç" var | geçti |
+| Riskli foto sonrası **"Listeden seç" → malzeme listesi** | **kaldı (F-1)** |
+| Başka yöntem dene: safe_ → "Kaseye koy", aynı hedef, istekte `exclude_method_id` | geçti |
+| pair_ + 1 deneme: "Bu malzemelerle başka uygun yöntem yok", mevcut plan ve "Etkinliği bitirdik" duruyor | geçti |
+| "Kaydet" çift tıklamada tek istek | geçti |
+| Öğretmen: Davet penceresinde kod ve QR; veliye not → velinin ana sayfasında "Öğretmeninden not" | geçti |
+| Çerez silinince yenileme `/giris` | geçti |
+| Service worker önbelleğinde `/api/` girdisi yok | geçti |
+| Paket taraması: `sk-or-…`, `OPENROUTER_API_KEY`, Bearer belirteci yok | geçti |
+
+### Bulgular (rol sahiplerine)
+
+**F-1 · Frontend · "Listeden seç" malzeme listesine gitmiyor.**
+- Dosya: `frontend/src/pages/PhotoRetry.tsx` (koruma satırı `if (!flow.retryReason) return <Navigate to="/ebeveyn/fotograf" replace />;` ve `manual()`).
+- Adımlar: veli girişi → Galeriden yükle `unsafe_table.jpg` (ya da `unknown_`, `invalid_`, `timeout_`) → "Malzemeleri bul" → "Fotoğraf kullanılamadı" ekranı → "Listeden seç".
+- Gözlenen: `/ebeveyn/fotograf` açılıyor ("Neleri kullanabiliriz?"), veli bir kez daha "Malzemeyi elle seç"e basmak zorunda kalıyor.
+- Beklenen: doğrudan `/ebeveyn/etkinlik`, "Malzemeleri seç" başlığı ve katalog listesi (`analysis_id: null`).
+- Olası neden: `manual()` önce `retryReason: null` yazıp sonra `/ebeveyn/etkinlik`'e gidiyor. Aynı render'da sayfanın kendi `<Navigate to="/ebeveyn/fotograf">` koruması çalışıp bu gezintiyi eziyor.
+- Test: `qa/e2e/test_ui.py::test_risky_photo_then_manual` (4 parametre).
+
+**F-2 · Frontend · `frontend/README.md` yok.** Görev dosyası mock demo, canlı API entegrasyonu ve üretim derlemesi komutlarının bu dosyaya yazılmasını istiyor. `559b3d2` commit'inde dosya yok.
+
+**S-1, S-2, S-3:** Koşu 1'deki gibi, değişiklik yok.
+
+### Push durumu
+
+`git push -u origin qa/e2e` başarısız oldu: `fatal: could not read Username for 'https://github.com': Device not configured`. Bu makinede GitHub kimlik bilgisi yok. `qa/e2e` ve `verify/integration` dalları yalnız yerelde duruyor.
+
 ## Koşu 1 · Bağımsız API testleri, backend dalına karşı (2026-12-05)
 
 ### Ortam ve commit'ler
