@@ -72,11 +72,12 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 - **Koordinatör: Umut (umutakin25).** Bu üç görev dosyası, repo kökündeki dosyalar, sözleşme değişiklikleri ve PR birleştirme koordinatöre aittir.
 - Her oturum kendi dalını uzak repoya push eder. Şunlar yasak: doğrudan `main`'e push, force-push, başkasının dalında düzeltme yapmak.
 - Küçük ve sık commit at. Commit mesajı biçimi: `frontend: ...`, `backend: ...`, `qa: ...`.
-- PR açmadan önce `main`'i al:
+- `main`'deki güncellemeleri almak için **merge** kullan, rebase kullanma. Push edilmiş bir dalı rebase etmek force-push gerektirir, force-push ise yasak:
   ```
   git fetch origin
-  git rebase origin/main
+  git merge origin/main
   ```
+- Ekip Windows ve PowerShell kullanıyor. Komutları PowerShell'de çalışacak biçimde yaz. Örneğin `&&` yerine ayrı satırlar kullan, ortam değişkenlerini `$env:AD="değer"` ile ver.
 - Uzak adres veya izin yoksa yerel çalışmayı sürdür ve push engelini raporla. Var olmayan bir repo adresi uydurma.
 - Tester, iki PR'ın commit'lerini `main`'den türetilen `verify/integration` dalında birleştirip `qa/` içeriğini de ekler. Aynı adlı dalı zorla güncellemek yerine gerekiyorsa `verify/integration-2` gibi yeni bir doğrulama dalı açar. PR'ları koordinatör birleştirir, birleşik son sürümde smoke testi tekrar koşulur.
 - API anahtarı, `.env`, SQLite dosyası, gerçek çocuk verisi veya gerçek fotoğraf commit etme.
@@ -356,6 +357,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - Gönderimler beklerken çift dokunmayı engelle. İstek sürerken yazma düğmelerini kilitle.
 - Durumu yalnız renkle değil yazıyla da göster. Klavye odağı ve ekran okuyucu etiketleri ekle.
 - API modunu (mock/live) gizli anahtar gerektirmeyen bir Vite ayarıyla seç (`VITE_API_MODE=mock|live` gibi).
+- Telefonda Cloudflare Quick Tunnel ile test edilecek. `vite.config.ts` dosyasında `server.allowedHosts` listesine `'.trycloudflare.com'` ekle (baştaki nokta tüm alt alan adlarını kapsar). `server.host: true` ayarını da yap. Geliştirmede `/api` istekleri Vite proxy ile `http://localhost:8000` adresine gider.
 - Marka adı tek bir ayardan gelsin: `VITE_APP_NAME`, varsayılan "OneLittleStep". Ekranda "One Little Step" diye yazılır, logo küçük bir ayak izi ve adım çizgisidir.
 - Manifest, ikon ve HTTPS kurulum akışını hazırla ("Ana ekrana ekle").
 - Service worker yalnız statik kabuğu önbelleğe alsın. API, fotoğraf, kullanıcı verisi ve oturum yanıtları her zaman ağdan gelsin. Çevrimdışıyken bunu ekranda belirt. Önbellek adını her derlemede değiştir, `index.html` için önce ağa git.

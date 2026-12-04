@@ -74,11 +74,12 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 - **Koordinatör: Umut (umutakin25).** Bu üç görev dosyası, repo kökündeki dosyalar, sözleşme değişiklikleri ve PR birleştirme koordinatöre aittir.
 - Her oturum kendi dalını uzak repoya push eder. Şunlar yasak: doğrudan `main`'e push, force-push, başkasının dalında düzeltme yapmak.
 - Küçük ve sık commit at. Commit mesajı biçimi: `frontend: ...`, `backend: ...`, `qa: ...`.
-- PR açmadan önce `main`'i al:
+- `main`'deki güncellemeleri almak için **merge** kullan, rebase kullanma. Push edilmiş bir dalı rebase etmek force-push gerektirir, force-push ise yasak:
   ```
   git fetch origin
-  git rebase origin/main
+  git merge origin/main
   ```
+- Ekip Windows ve PowerShell kullanıyor. Komutları PowerShell'de çalışacak biçimde yaz. Örneğin `&&` yerine ayrı satırlar kullan, ortam değişkenlerini `$env:AD="değer"` ile ver.
 - Uzak adres veya izin yoksa yerel çalışmayı sürdür ve push engelini raporla. Var olmayan bir repo adresi uydurma.
 - Tester, iki PR'ın commit'lerini `main`'den türetilen `verify/integration` dalında birleştirip `qa/` içeriğini de ekler. Aynı adlı dalı zorla güncellemek yerine gerekiyorsa `verify/integration-2` gibi yeni bir doğrulama dalı açar. PR'ları koordinatör birleştirir, birleşik son sürümde smoke testi tekrar koşulur.
 - API anahtarı, `.env`, SQLite dosyası, gerçek çocuk verisi veya gerçek fotoğraf commit etme.
