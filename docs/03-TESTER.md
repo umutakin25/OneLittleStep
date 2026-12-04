@@ -73,7 +73,15 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
   Çalıştırma notları ve örnek ayarlar da kendi dizinine gider.
 - **Koordinatör: Umut (umutakin25).** Bu üç görev dosyası, repo kökündeki dosyalar, sözleşme değişiklikleri ve PR birleştirme koordinatöre aittir.
 - Her oturum kendi dalını uzak repoya push eder. Şunlar yasak: doğrudan `main`'e push, force-push, başkasının dalında düzeltme yapmak.
-- Küçük ve sık commit at. Commit mesajı biçimi: `frontend: ...`, `backend: ...`, `qa: ...`.
+- **Otomatik push:** bir iş parçası bittiğinde (çalışıyor ve testler geçiyor) kullanıcıya sormadan commit at ve hemen push et:
+  ```
+  git add -A
+  git commit -m "backend: kısa açıklama"
+  git push -u origin <kendi dalın>
+  ```
+  En az 30–45 dakikada bir push et. Bilgisayarda bekleyen kodu ekibin geri kalanı ve koordinatör göremez. Claude Code push için izin isterse kullanıcı "Yes, and don't ask again" seçeneğini işaretlesin.
+- **PR:** ilk push'tan sonra kendi dalından `main`'e bir PR aç (GitHub sayfasından ya da `gh pr create`). Sonraki push'lar aynı PR'a eklenir. PR'ı kendin birleştirme.
+- Commit mesajı biçimi: `frontend: ...`, `backend: ...`, `qa: ...`.
 - `main`'deki güncellemeleri almak için **merge** kullan, rebase kullanma. Push edilmiş bir dalı rebase etmek force-push gerektirir, force-push ise yasak:
   ```
   git fetch origin
