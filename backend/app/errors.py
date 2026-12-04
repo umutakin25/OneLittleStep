@@ -70,6 +70,9 @@ def install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
+        if exc.status_code == 400:
+            # Bozuk JSON / gövde: sözleşmede 400 yok, doğrulama hatası olarak döner.
+            return error_response(422, "VALIDATION_ERROR", "İstek gövdesi okunamadı.")
         code, msg = _HTTP_CODES.get(exc.status_code, ("ERROR", "İstek işlenemedi."))
         return error_response(exc.status_code, code, msg, getattr(exc, "headers", None))
 

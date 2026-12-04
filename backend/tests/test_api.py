@@ -444,3 +444,11 @@ def test_mock_mode_makes_no_network_calls(app, parent, monkeypatch):
     a = upload(parent, "safe_1.jpg").json()
     p = plan(parent, a["analysis_id"]).json()
     assert attempt(parent, p["id"], note="kendi yaptı").status_code == 201
+
+
+def test_malformed_json_is_422(parent):
+    r = parent.post("/api/v1/parent/plans", content=b"{bozuk", headers={"Content-Type": "application/json"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+    r = parent.post("/api/v1/parent/plans", content="{\"a\": \"Tünel\"}".encode("cp1254"),
+                    headers={"Content-Type": "application/json"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
