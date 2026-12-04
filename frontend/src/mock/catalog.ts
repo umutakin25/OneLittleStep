@@ -1,0 +1,71 @@
+// Katalog tek kaynaktan okunur: backend/content/*.v1.json
+import materialsJson from '@content/materials.v1.json';
+import hazardsJson from '@content/hazards.v1.json';
+import methodsJson from '@content/methods.v1.json';
+import onboardingJson from '@content/onboarding.v1.json';
+import type { Outcome, SupportLevel } from '../api/types';
+
+export interface CatalogMaterial {
+  id: string;
+  label: string;
+  tags: string[];
+  phrase: string;
+  phrase_acc: string;
+}
+
+export interface CatalogHazard {
+  id: string;
+  label: string;
+  group: 'reject' | 'exclude';
+}
+
+export interface Slot {
+  tags_all?: string[];
+  tags_none?: string[];
+  ids_any?: string[];
+  ids_none?: string[];
+}
+
+export interface CatalogMethod {
+  id: string;
+  version: number;
+  goal_id: string;
+  title: string;
+  duration_min: number;
+  support_levels: SupportLevel[];
+  allowed_actions: string[];
+  material_rule: { count: number; slots: Slot[] };
+  fallback_actions: { action_id: string; slot: number }[];
+}
+
+export interface CatalogGoal {
+  id: string;
+  title: string;
+  question_id: string;
+}
+
+export interface CatalogQuestion {
+  id: string;
+  area: string;
+  text: string;
+  type: 'single';
+  options: { value: string; label: string }[];
+  summary: Record<string, string>;
+}
+
+export const MATERIALS = materialsJson.materials as unknown as CatalogMaterial[];
+export const HAZARDS = hazardsJson.hazards as unknown as CatalogHazard[];
+export const GOALS = methodsJson.goals as unknown as CatalogGoal[];
+export const METHODS = methodsJson.methods as unknown as CatalogMethod[];
+export const ACTIONS = methodsJson.actions as Record<string, { text: string; requires_support: string | null }>;
+export const REASON_TEXTS = methodsJson.reason_texts as Record<string, string>;
+export const GOAL_REASON_TEXTS = methodsJson.goal_reason_texts as Record<string, string>;
+export const OUTCOME_LABELS = methodsJson.outcome_labels as Record<Outcome, string>;
+export const OBSERVATION_CODES = methodsJson.observation_codes as Record<string, string>;
+export const QUESTIONS = onboardingJson.questions as unknown as CatalogQuestion[];
+export const CONSENT_TEXT = onboardingJson.consent_text as string;
+
+export const materialById = (id: string) => MATERIALS.find((m) => m.id === id);
+export const hazardById = (id: string) => HAZARDS.find((h) => h.id === id);
+export const goalById = (id: string) => GOALS.find((g) => g.id === id);
+export const methodById = (id: string) => METHODS.find((m) => m.id === id);
