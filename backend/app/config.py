@@ -19,7 +19,7 @@ MOCK_DEFAULTS = {
     "PARENT_CODE": "135790",
     "INVITE_CODE": "DENIZ2026",
     "SESSION_SECRET": "mock-only-session-secret-change-me",
-    "APP_ORIGIN": "http://localhost:5173,http://localhost:8000",
+    "APP_ORIGIN": "http://localhost:5173,http://localhost:4173,http://localhost:8000",
 }
 
 LIVE_REQUIRED = [
