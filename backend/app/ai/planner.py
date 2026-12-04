@@ -142,6 +142,7 @@ def choose_plan_live(
             messages=messages,
             schema_name="spark_plan",
             schema=plan_schema(cat, pairs, material_ids),
+            api_key=client.settings.spark_api_key,
             request_id=request_id,
         )
         out = SparkPlanOutput.model_validate(raw)

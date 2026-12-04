@@ -430,7 +430,7 @@ def test_live_mode_requires_settings(tmp_path):
     from app.config import ConfigError, load_settings
     with pytest.raises(ConfigError) as e:
         load_settings({"APP_MODE": "live", "SQLITE_PATH": str(tmp_path / "x.db")})
-    assert "OPENROUTER_API_KEY" in str(e.value)
+    assert "GLIMMER_API_KEY" in str(e.value) and "SPARK_API_KEY" in str(e.value)
 
 
 def test_mock_mode_makes_no_network_calls(app, parent, monkeypatch):

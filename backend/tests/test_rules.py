@@ -114,6 +114,14 @@ def test_slot_fill_and_steps():
 def test_turkish_capitalization():
     assert tr_upper_first("iki bardak") == "İki bardak"
     assert tr_upper_first("ılık") == "Ilık"
+    assert tr_upper_first('"ipi ver" deyin') == '"İpi ver" deyin'
+    assert tr_upper_first("") == ""
+    assert CAT.render_action("a_say_show", "m_cup_pair") == '"Bardağı göster" deyin ve parmağıyla göstermesini 5 saniye bekleyin.'
+    for aid in CAT.actions:
+        for mid in CAT.materials:
+            step = CAT.render_action(aid, mid)
+            first = next(ch for ch in step if ch.isalpha())
+            assert first.isupper(), step
     assert CAT.render_action("a_model_match", "m_sock_pair").startswith("Çorap çiftini")
 
 

@@ -50,7 +50,6 @@ class OpenRouterClient:
         self._http = httpx.Client(
             timeout=httpx.Timeout(settings.model_timeout_s),
             headers={
-                "Authorization": f"Bearer {settings.openrouter_api_key}",
                 "Content-Type": "application/json",
                 "X-Title": "OneLittleStep demo",
             },
@@ -67,6 +66,7 @@ class OpenRouterClient:
         messages: list[dict],
         schema_name: str,
         schema: dict,
+        api_key: str,
         request_id: str = "-",
     ) -> dict:
         """Tek çağrı, 12 sn bütçe, otomatik retry yok. JSON nesnesi döner."""
@@ -83,7 +83,9 @@ class OpenRouterClient:
         t0 = time.perf_counter()
         kind = None
         try:
-            resp = self._http.post(self.settings.openrouter_url, json=body)
+            resp = self._http.post(
+                self.settings.openrouter_url, json=body, headers={"Authorization": f"Bearer {api_key}"}
+            )
             if resp.status_code in (401, 403):
                 kind = "unauthorized"
                 raise ModelError(kind)
