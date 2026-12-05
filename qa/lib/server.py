@@ -26,6 +26,7 @@ DEFAULT_CODES = {
     "TEACHER_CODE": "246810",
     "PARENT_CODE": "135790",
     "INVITE_CODE": "DENIZ2026",
+    "INVITE_CODE_2": "ELA2026",  # v3.1 çok öğrenci: s_demo2 ("Ela")
 }
 
 
@@ -73,6 +74,11 @@ class Server:
                 "RATE_LIMIT_PER_MIN": "100000",
                 "FRONTEND_DIST": frontend_dist or "",
                 "OPENROUTER_API_KEY": "",
+                # v4: mail outbox'a, demo girişi açık (yardımcı girişler için), davet bağlantısı kökü
+                "MAIL_MODE": "console",
+                "DEMO_MODE": "true",
+                "APP_PUBLIC_URL": self.base_url,
+                "RESEND_API_KEY": "",
                 "PYTHONUNBUFFERED": "1",
             }
         )
