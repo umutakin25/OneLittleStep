@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS analyses (
   reason_code TEXT,
   candidate_ids TEXT NOT NULL,
   excluded_ids TEXT NOT NULL,
+  dynamic_materials TEXT NOT NULL DEFAULT '{}',
   source TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
@@ -81,6 +82,7 @@ CREATE TABLE IF NOT EXISTS plans (
   support_level TEXT NOT NULL,
   reason_code TEXT NOT NULL,
   material_ids TEXT NOT NULL,
+  materials TEXT,
   actions TEXT NOT NULL,
   steps TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -152,9 +154,24 @@ def init_db(settings: Settings) -> None:
     try:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        migrate(conn)
         seed(conn, settings)
     finally:
         conn.close()
+
+
+# v3.1: eski veritabanlarına eklenen sütunlar (tablo, sütun, tanım)
+MIGRATIONS = [
+    ("analyses", "dynamic_materials", "TEXT NOT NULL DEFAULT '{}'"),
+    ("plans", "materials", "TEXT"),
+]
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    for table, column, ddl in MIGRATIONS:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
 def seed(conn: sqlite3.Connection, settings: Settings) -> None:

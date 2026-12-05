@@ -396,9 +396,10 @@ async def create_analysis(request: Request, sess: Session = Depends(require_pare
             with tx(conn):
                 conn.execute(
                     "INSERT INTO analyses (id, session_id, parent_id, student_id, status, reason_code, candidate_ids, "
-                    "excluded_ids, source, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "excluded_ids, dynamic_materials, source, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (aid, sess.id, sess.parent_id, sess.student_id, result.status, result.reason_code,
-                     json.dumps(result.candidate_ids), json.dumps(result.excluded_ids),
+                     json.dumps(result.candidate_ids), json.dumps(result.excluded, ensure_ascii=False),
+                     json.dumps(result.dynamic, ensure_ascii=False),
                      settings.app_mode, iso(now), iso(now + ANALYSIS_TTL)),
                 )
         finally:
@@ -406,11 +407,12 @@ async def create_analysis(request: Request, sess: Session = Depends(require_pare
 
     await run_in_threadpool(_store)
     ready = result.status == "ready"
+    mats = cat.lookup(result.dynamic)
     return {
         "analysis_id": aid if ready else None,
         "status": result.status,
-        "candidates": [cat.material_public(m) for m in result.candidate_ids] if ready else [],
-        "excluded": [cat.hazard_public(h) for h in result.excluded_ids] if ready else [],
+        "candidates": [cat.material_public(m, mats) for m in result.candidate_ids] if ready else [],
+        "excluded": list(result.excluded) if ready else [],
         "reason_code": result.reason_code,
     }
 
@@ -447,11 +449,19 @@ def _plan_public(cat: Catalog, r) -> dict:
         "duration_min": r["duration_min"],
         "support_level": r["support_level"],
         "reason": cat.reason_texts[r["reason_code"]],
-        "materials": [cat.material_public(x) for x in json.loads(r["material_ids"])],
+        "materials": _plan_materials(cat, r),
         "steps": json.loads(r["steps"]),
         "source": r["source"],
         "created_at": r["created_at"],
     }
+
+
+def _plan_materials(cat: Catalog, r) -> list[dict]:
+    """Plan kaydındaki kopya (dinamik malzemeler analiz süresi dolsa da görünür); yoksa katalog."""
+    snap = r["materials"] if "materials" in r.keys() else None
+    if snap:
+        return json.loads(snap)
+    return [cat.material_public(x) for x in json.loads(r["material_ids"]) if x in cat.materials]
 
 
 @router.post("/parent/plans", status_code=201)
@@ -475,8 +485,11 @@ def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_
         if parse_iso(an["expires_at"]) <= utcnow():
             raise ApiError(409, "STALE_ANALYSIS", "Fotoğraf analizinin süresi doldu. Lütfen yeni fotoğraf çekin.")
         allowed = set(json.loads(an["candidate_ids"]))
+        mats = cat.lookup(json.loads(an["dynamic_materials"] or "{}"))
     else:
+        # Elle seçim yolu yalnız katalogdur; dinamik (d_) ID burada 422 olur.
         allowed = set(cat.materials)
+        mats = cat.materials
     if any(m not in allowed for m in mids):
         raise validation("Seçilen malzeme bu analizde ya da katalogda yok.")
 
@@ -484,7 +497,7 @@ def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_
     states = prof.goal_states(cat, answers)
     history = _history(conn, sess.student_id)
     week = _week_counts(conn, sess.student_id)
-    pairs = eligible_pairs(cat, mids, states, body.exclude_method_id)
+    pairs = eligible_pairs(cat, mids, states, body.exclude_method_id, mats)
     if not pairs:
         raise ApiError(409, "NO_ELIGIBLE_METHOD", "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin.")
 
@@ -494,7 +507,7 @@ def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_
     else:
         choice = choose_plan_live(
             request.app.state.model_client, cat, pairs, states, week, history, mids,
-            prof.coded_profile(answers), body.exclude_method_id, _rid(request),
+            prof.coded_profile(answers), body.exclude_method_id, _rid(request), mats,
         )
         source = "spark" if choice is not None else "fallback"
     if choice is None:
@@ -515,18 +528,19 @@ def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_
         "support_level": states[choice.pair.goal_id]["support_level"],
         "reason_code": choice.reason_code,
         "material_ids": json.dumps(choice.materials),
-        "steps": json.dumps(render_steps(cat, choice.actions), ensure_ascii=False),
+        "materials": json.dumps([cat.material_public(x, mats) for x in choice.materials], ensure_ascii=False),
+        "steps": json.dumps(render_steps(cat, choice.actions, mats), ensure_ascii=False),
         "source": source,
         "created_at": now_iso(),
     }
     with tx(conn):
         conn.execute(
             "INSERT INTO plans (id, parent_id, student_id, analysis_id, goal_id, goal_reason_code, method_id, method_version, "
-            "duration_min, support_level, reason_code, material_ids, actions, steps, source, created_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "duration_min, support_level, reason_code, material_ids, materials, actions, steps, source, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (pid, sess.parent_id, sess.student_id, body.analysis_id, row["goal_id"], row["goal_reason_code"],
              row["method_id"], row["method_version"], row["duration_min"], row["support_level"], row["reason_code"],
-             row["material_ids"], json.dumps([{"action_id": a, "material_id": mm} for a, mm in choice.actions]),
+             row["material_ids"], row["materials"], json.dumps([{"action_id": a, "material_id": mm} for a, mm in choice.actions]),
              row["steps"], source, row["created_at"]),
         )
     return _plan_public(cat, row)
