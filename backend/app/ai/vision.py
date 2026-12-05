@@ -211,7 +211,8 @@ def _system_prompt(cat: Catalog) -> str:
         "Anything that could fit in a young child's mouth must be size=small or carry h_small_part.\n"
         "Containers of cleaning products, hand sanitizer, lotion, cosmetics or any chemical must carry "
         "h_chemical; medicine bottles, pills or blister packs must carry h_medicine. Never map such "
-        "containers to a CATALOG item. Glass items carry h_glass; cables, strings and cords carry h_cord.\n\n"
+        "containers to a CATALOG item. Glass items carry h_glass; cables, strings and cords carry h_cord, "
+        "and so do objects with an attached cable (headphones, chargers, lamps).\n\n"
         f"CATALOG:\n{mats}\n\nHAZARDS:\n{hz}\n\n"
         "Return only the JSON object."
     )
