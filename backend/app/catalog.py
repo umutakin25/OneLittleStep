@@ -48,14 +48,20 @@ class Catalog:
     questions: list[dict]
     questions_by_id: dict[str, dict]
 
-    def material_public(self, mid: str) -> dict:
-        return {"id": mid, "label": self.materials[mid]["label"]}
+    def material_public(self, mid: str, mats: dict | None = None) -> dict:
+        return {"id": mid, "label": (mats or self.materials)[mid]["label"]}
+
+    def lookup(self, dynamic: dict | None = None) -> dict:
+        """Katalog + bir analizin dinamik (d_) malzemeleri."""
+        if not dynamic:
+            return self.materials
+        return {**self.materials, **dynamic}
 
     def hazard_public(self, hid: str) -> dict:
         return {"id": hid, "label": self.hazards[hid]["label"]}
 
-    def render_action(self, action_id: str, material_id: str) -> str:
-        m = self.materials[material_id]
+    def render_action(self, action_id: str, material_id: str, mats: dict | None = None) -> str:
+        m = (mats or self.materials)[material_id]
         text = self.actions[action_id]["text"]
         text = text.replace("{material_acc}", m["phrase_acc"]).replace("{material}", m["phrase"])
         return tr_upper_first(text)

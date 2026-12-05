@@ -47,8 +47,8 @@ class InvalidModelPlan(Exception):
 
 # --- Uygunluk -------------------------------------------------------------
 
-def _slot_ok(cat: Catalog, slot: dict, mid: str) -> bool:
-    tags = set(cat.materials[mid]["tags"])
+def _slot_ok(cat: Catalog, slot: dict, mid: str, mats: dict | None = None) -> bool:
+    tags = set((mats or cat.materials)[mid]["tags"])
     if "tags_all" in slot and not set(slot["tags_all"]) <= tags:
         return False
     if "tags_none" in slot and set(slot["tags_none"]) & tags:
@@ -60,11 +60,11 @@ def _slot_ok(cat: Catalog, slot: dict, mid: str) -> bool:
     return True
 
 
-def fill_slots(cat: Catalog, method: dict, material_ids: list[str]) -> list[str] | None:
+def fill_slots(cat: Catalog, method: dict, material_ids: list[str], mats: dict | None = None) -> list[str] | None:
     """Slotlar sırayla; her slota material_ids sırasındaki ilk uygun ve kullanılmamış malzeme."""
     used: list[str] = []
     for slot in method["material_rule"]["slots"]:
-        pick = next((m for m in material_ids if m not in used and _slot_ok(cat, slot, m)), None)
+        pick = next((m for m in material_ids if m not in used and _slot_ok(cat, slot, m, mats)), None)
         if pick is None:
             return None
         used.append(pick)
@@ -76,7 +76,9 @@ def eligible_pairs(
     material_ids: list[str],
     goal_states: dict[str, dict],
     exclude_method_id: str | None = None,
+    mats: dict | None = None,
 ) -> list[Pair]:
+    """mats: malzeme sözlüğü (katalog + analizin dinamik malzemeleri). Yoksa katalog."""
     only_goal = None
     if exclude_method_id:
         only_goal = cat.methods_by_id[exclude_method_id]["goal_id"]
@@ -89,7 +91,7 @@ def eligible_pairs(
             continue
         if goal_states[gid]["support_level"] not in m["support_levels"]:
             continue
-        slots = fill_slots(cat, m, material_ids)
+        slots = fill_slots(cat, m, material_ids, mats)
         if slots is None:
             continue
         pairs.append(Pair(goal_id=gid, method=m, slot_materials=slots))
@@ -187,6 +189,7 @@ def validate_model_choice(
     pairs: list[Pair],
     goal_states: dict,
     material_ids: list[str],
+    mats: dict | None = None,
 ) -> Choice:
     """Spark çıktısını sunucu kurallarıyla doğrular. Uymazsa InvalidModelPlan."""
     pair = next((p for p in pairs if p.goal_id == out["goal_id"] and p.method_id == out["method_id"]), None)
@@ -211,7 +214,7 @@ def validate_model_choice(
             raise InvalidModelPlan("material_not_selected")
         parsed.append((aid, mid))
     used = plan_materials(parsed, material_ids)
-    if fill_slots(cat, pair.method, used) is None:
+    if fill_slots(cat, pair.method, used, mats) is None:
         raise InvalidModelPlan("materials_do_not_fill_slots")
     if out["goal_reason_code"] not in cat.goal_reason_texts:
         raise InvalidModelPlan("goal_reason_code")
@@ -226,5 +229,5 @@ def validate_model_choice(
     )
 
 
-def render_steps(cat: Catalog, actions: list[tuple[str, str]]) -> list[str]:
-    return [cat.render_action(aid, mid) for aid, mid in actions]
+def render_steps(cat: Catalog, actions: list[tuple[str, str]], mats: dict | None = None) -> list[str]:
+    return [cat.render_action(aid, mid, mats) for aid, mid in actions]

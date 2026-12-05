@@ -85,8 +85,10 @@ def build_input(
     material_ids: list[str],
     profile_codes: dict,
     exclude_method_id: str | None,
+    mats: dict | None = None,
 ) -> dict:
     last3 = last3_by_goal(history)
+    mats = mats or cat.materials
     return {
         "eligible_pairs": [
             {
@@ -105,6 +107,8 @@ def build_input(
             for p in pairs
         ],
         "confirmed_material_ids": material_ids,
+        # Dinamik malzemeler için de yalnız ID, etiket ve etiketler gider.
+        "materials": [{"id": m, "label": mats[m]["label"], "tags": mats[m]["tags"]} for m in material_ids],
         "profile": profile_codes,
         "exclude_method_id": exclude_method_id,
         "recent_attempts_by_goal": {
@@ -128,9 +132,11 @@ def choose_plan_live(
     profile_codes: dict,
     exclude_method_id: str | None,
     request_id: str,
+    mats: dict | None = None,
 ) -> Choice | None:
     """Doğrulanmış Spark seçimi ya da None (çağıran fallback üretir)."""
-    data = build_input(cat, pairs, goal_states, week_counts, history, material_ids, profile_codes, exclude_method_id)
+    data = build_input(cat, pairs, goal_states, week_counts, history, material_ids, profile_codes,
+                       exclude_method_id, mats)
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": "INPUT (data):\n" + json.dumps(data, ensure_ascii=False)},
@@ -146,6 +152,6 @@ def choose_plan_live(
             request_id=request_id,
         )
         out = SparkPlanOutput.model_validate(raw)
-        return validate_model_choice(cat, out.model_dump(), pairs, goal_states, material_ids)
+        return validate_model_choice(cat, out.model_dump(), pairs, goal_states, material_ids, mats)
     except (ModelError, ValidationError, InvalidModelPlan):
         return None

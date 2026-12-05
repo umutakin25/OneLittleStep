@@ -452,3 +452,55 @@ def test_malformed_json_is_422(parent):
     r = parent.post("/api/v1/parent/plans", content="{\"a\": \"Tünel\"}".encode("cp1254"),
                     headers={"Content-Type": "application/json"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+# --- v3.1 yarı açık tanıma ------------------------------------------------------
+
+def test_open_recognition_example(parent):
+    a = upload(parent, "open_table.jpg").json()
+    assert a["status"] == "ready"
+    assert a["candidates"] == [{"id": "d_mock_1", "label": "Oyuncak dinozor"}, {"id": "d_mock_2", "label": "Tahta kaşık"}]
+    assert a["excluded"] == [{"id": "size_small", "label": "Kalem"}]
+    p = plan(parent, a["analysis_id"], ["d_mock_1", "d_mock_2"]).json()
+    assert (p["goal_id"], p["method_id"]) == ("g_instruction", "meth_instr_give")
+    assert p["steps"] == ["Masaya bir dinozor koyun ve çocuğun dikkatini çekin.",
+                          "Elinizi uzatıp \"dinozoru ver\" deyin ve 5 saniye bekleyin."]
+    assert p["materials"] == [{"id": "d_mock_1", "label": "Oyuncak dinozor"}]
+    alt = plan(parent, a["analysis_id"], ["d_mock_1", "d_mock_2"], exclude="meth_instr_give").json()
+    assert (alt["goal_id"], alt["method_id"]) == ("g_instruction", "meth_instr_show")
+
+
+def test_dynamic_id_rules(app, parent):
+    a = upload(parent, "open_table.jpg").json()
+    r = plan(parent, None, ["d_mock_1"])
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+    other = upload(parent, "safe_1.jpg").json()
+    assert plan(parent, other["analysis_id"], ["d_mock_1"]).status_code == 422  # başka analizin ID'si
+    p = plan(parent, a["analysis_id"], ["d_mock_2"]).json()
+    conn = sqlite3.connect(app.state.settings.sqlite_path)
+    conn.execute("UPDATE analyses SET expires_at = '2000-01-01T00:00:00Z'")
+    conn.commit(); conn.close()
+    r = plan(parent, a["analysis_id"], ["d_mock_1"])
+    assert r.status_code == 409 and r.json()["error"]["code"] == "STALE_ANALYSIS"
+    # Plan, analiz süresi dolsa da dinamik malzemenin adını gösterir; sonuç da kaydedilir.
+    assert p["materials"] == [{"id": "d_mock_2", "label": "Tahta kaşık"}]
+    at = attempt(parent, p["id"], outcome="independent")
+    assert at.status_code == 201 and at.json()["method_title"]
+
+
+def test_materials_endpoint_is_catalog_only(parent):
+    ids = [m["id"] for m in parent.get("/api/v1/materials").json()["materials"]]
+    assert len(ids) == 24 and not any(i.startswith("d_") for i in ids)
+
+
+def test_migration_adds_columns_to_old_db(tmp_path):
+    import sqlite3 as s3
+    from conftest import make_settings
+    from app.db import SCHEMA, init_db
+    old = SCHEMA.replace("  dynamic_materials TEXT NOT NULL DEFAULT '{}',\n", "").replace("  materials TEXT,\n", "")
+    st = make_settings(tmp_path)
+    conn = s3.connect(st.sqlite_path); conn.executescript(old); conn.close()
+    init_db(st)
+    conn = s3.connect(st.sqlite_path)
+    assert "dynamic_materials" in {r[1] for r in conn.execute("PRAGMA table_info(analyses)")}
+    assert "materials" in {r[1] for r in conn.execute("PRAGMA table_info(plans)")}
