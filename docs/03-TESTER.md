@@ -100,6 +100,8 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v5 (etkinliği Spark yazar, Cumartesi 15:00):** Canlı modda (`APP_MODE=live`) etkinlik artık hazır kalıptan seçilmez, Spark her seferinde yeni bir etkinlik yazar; sunucu bunu denetler. Hedefler 2'den 10'a çıkar (`backend/content/goals.v2.json`). Her etkinliğin bir **yaklaşımı** (`approach`) vardır; uyarlama artık yöntem yerine yaklaşıma göre yapılır. `Plan` yanıtına `title` ve `approach` alanları eklenir. Mock mod ve mock'taki "Bilinen durumlar" tablosu **değişmez** (eski 2 hedef, 5 kalıp); mock'ta v5'i göstermek için `gen_` fotoğraf öneki eklenir. Spark iki denemede de denetimden geçemezse eski kalıp yoluna (`source: fallback`) düşülür. Ayrıntı: "Etkinlik üretimi (v5)" bölümü.
 
+**v5.1 (Cumartesi 15:45):** (1) Spark öğretmenin son notlarını okur; not bir beceri istiyorsa (ör. "renk ayırt etme üzerine çalışın") uygun hedefi seçip etkinliği o yönde kurar ve `Plan.based_on_note: true` döner. (2) Hedefi artık Spark seçer: sunucu uygun hedefleri sıralı liste olarak verir, Spark listeden birini döner. (3) Glimmer her nesne için `color` verir; adaylar (`Material`) isteğe bağlı `color` taşır ve Spark'a gider. (4) Spark'a hiçbir örnek ya da kalıp verilmez, etkinliği kendisi bulur. Fallback kütüphanesi 15 kalıba çıkar (`fallback_templates.v1.json`).
+
 **v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
@@ -182,11 +184,12 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 - **Profile** `{age_band, answers: {question_id: value}, summary: string[], completed_at}`.
   - `summary` şablonlardan üretilen tarafsız "Başlangıç notları" satırlarıdır, model kullanılmaz.
   - Profil teşhis ya da değerlendirme değildir. "Eksik", "gecikme", "iyileştirme alanı" gibi ifadeler kullanılmaz.
-- **Material** `{id, label}`. **Hazard** `{id, label}`.
+- **Material** `{id, label, color}`. `color` yalnız fotoğraf adaylarında dolu olabilir, aksi halde null. **Hazard** `{id, label}`.
 - **Plan** `{id, goal_id, goal_title, goal_reason, method_id, method_title, method_version, title, approach, duration_min, support_level, reason, materials: Material[], steps: string[], source, created_at}`.
   - `title`: etkinliğin kısa adı (en fazla 50 karakter). Kalıp yolunda `method_title` ile aynıdır.
   - `approach`: `verbal`, `model`, `choice`, `imitation` veya `play`. Kalıp yolunda yöntemin katalogdaki `approach` alanından gelir.
-  - Spark'ın yazdığı etkinlikte `method_id` = `gen_{approach}`, `method_title` = `title`, `method_version` = 0.
+  - Spark'ın yazdığı etkinlikte `method_id` = `gen_{approach}`, `method_title` = `title`, `method_version` = 0. Fallback kalıbında `method_id` = kalıp ID'si (`tpl_…`).
+  - `based_on_note`: etkinlik öğretmen notuna göre kurulduysa `true`. Bu durumda `goal_reason` "Öğretmeninizin notuna göre seçildi" olur (kod `G_TEACHER_NOTE`).
   - `goal_reason`: bu hedefin neden seçildiği. Katalogdaki `goal_reason_texts` içinden gelir.
   - `reason`: bu yöntemin neden seçildiği. Katalogdaki `reason_texts` içinden gelir.
   - `steps` 1–3 Türkçe adımdan oluşur.
@@ -241,6 +244,7 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 | `kind` | `none`, `pair` (iki aynı nesne) veya `container` (kap) |
 | `hazard_ids` | `hazards.v1.json` içinden ID listesi, boş olabilir |
 | `catalog_id` | Nesne katalogdaki bir malzemeyse onun ID'si, değilse null |
+| `color` | Nesnenin baskın rengi: `kırmızı`, `mavi`, `yeşil`, `sarı`, `turuncu`, `mor`, `pembe`, `siyah`, `beyaz`, `gri`, `kahverengi` ya da null (şemada enum). Katalog eşleşmesinde de adayın `color` alanına yazılır |
 
 Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` listesi döner.
 
@@ -301,9 +305,12 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 
 Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level` aynı kural). Diğerlerinde `question_id` null: `suggested: false`, `support_level: modeling_allowed`.
 
-**Hedef seçimi (sunucu, deterministik):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. İlk hedef Spark'a verilir; `exclude_method_id` doluysa hedef aynı kalır. Böylece hafta içinde hedefler döner.
+**Hedef sıralaması (sunucu):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. Bu sıralı liste (`eligible_goals`) Spark'a gider. `exclude_method_id` doluysa liste yalnız mevcut hedefi içerir.
 
-**Spark'tan istenen** (JSON schema ile): `{approach, title, steps, materials_used, duration_min, reason_code}`.
+**Öğretmen notları:** öğrencinin son 30 gündeki en fazla 3 öğretmen notu (yeniden eskiye) Spark'a gider. Notlardaki öğrenci adı `[çocuk]` ile maskelenir (veli notundaki maskeleme kuralı). Not bir beceriye işaret ediyorsa Spark o beceriye en uygun uygun hedefi seçer; etmiyorsa listenin ilk hedefini seçer.
+
+**Spark'tan istenen** (JSON schema ile): `{goal_id, based_on_note, approach, title, steps, materials_used, duration_min, reason_code}`.
+- `goal_id` `eligible_goals` içinden (şemada enum). `based_on_note: true` ise en az bir öğretmen notu gönderilmiş olmalı, yoksa ret.
 - `approach` beş değerden biri; `exclude_method_id` = `gen_X` ise X olamaz. Aynı hedefte son 3 denemede kullanılmayan yaklaşım ve son sonucu `not_done` olmayan yaklaşım tercih edilir.
 - `title` ≤ 50, `steps` 1–3 adım, her adım 10–160 karakter, Türkçe, veliye hitap ("…koyun", "…deyin").
 - `materials_used`: onaylanan malzeme ID'lerinin boş olmayan alt kümesi. `duration_min` 2–10.
@@ -315,10 +322,11 @@ Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level`
 3. Yasak terimler (`backend/content/safety_terms.v1.json`, kelime başı eşleşme, Türkçe küçük harf): ağız/ağza, yut, çiğne, ye/yemek ("yemek kaşığı" malzeme adı hariç), fırlat, tırman, kes, bıçak, makas, ocak, sıcak, kaynar, ateş, çakmak, ilaç, deterjan, boğaz, boyun, bağla, "su dök", "su doldur", sıkıştır; teşhis dili: otizm, teşhis, tanı, tedavi, terapi, gecikme, eksik, bozukluk. Liste dosyadadır, koddan değiştirilmez.
 4. Link, e-posta adresi, `<`, `{` ya da emoji yok.
 5. `support_level` `verbal` olan hedefte `model` yaklaşımı seçilemez.
+6. Renk kullanılmışsa yalnız malzemelerin `color` değerleri geçebilir (adımlarda renk adı geçiyor ve o renkte malzeme yoksa ret).
 
-Ret olursa Spark **bir kez** daha çağrılır; ikinci mesaja ret sebebi eklenir. İkinci de geçmezse ya da toplam süre 20 saniyeyi aşarsa: seçilen hedef eski iki hedeften biriyse onun kalıbı, değilse v4 kalıp yolu çalışır (`source: fallback`). Spark'a çocuğun adı, fotoğraf ya da ham veli notu gitmez; yalnız yaş bandı, profil kodları, hedef, malzemeler ve son denemelerin hedef/yaklaşım/sonuç bilgisi gider.
+Ret olursa Spark **bir kez** daha çağrılır; ikinci mesaja ret sebebi eklenir. İkinci de geçmezse ya da toplam süre 20 saniyeyi aşarsa fallback: `eligible_goals` listesinin ilk hedefi için `fallback_templates.v1.json`'dan malzeme koşulu tutan, son 3 denemede kullanılmamış yaklaşımlı ilk kalıp (`source: fallback`). O hedefte kalıp yoksa listedeki bir sonraki hedef. Spark'a çocuğun adı, fotoğraf ya da ham veli notu gitmez; yaş bandı, profil kodları, sıralı hedefler, maskelenmiş öğretmen notları, malzemeler (renkleriyle) ve son denemelerin hedef/yaklaşım/sonuç bilgisi gider.
 
-**Mock'ta `gen_` öneki:** analiz `safe_` ile aynı adayları döner. Bu analizle istenen plan şu sabit etkinliktir: `goal_id: g_concepts`, `approach: play`, `method_id: gen_play`, `title: "İçine, dışına"`, `steps`: ["Kaseyi masaya koyun, yanına bardağı bırakın.", "\"Bardağı kasenin içine koy\" deyin, sonra \"Şimdi dışına çıkar\" deyin.", "Her doğru hamlede birlikte alkışlayın."], `duration_min: 5`, `source: mock`. "Başka yöntem dene" → `approach: imitation`, `method_id: gen_imitation`, `title: "Benim yaptığımı yap"`, adımlar: ["Bardağı kasenin içine koyun ve çocuğunuza gösterin.", "\"Sen de yap\" deyip bardağı ona uzatın."].
+**Mock'ta `gen_` öneki:** analiz `safe_` ile aynı adayları döner. Bu analizle istenen plan şu sabit etkinliktir: `goal_id: g_concepts`, `approach: play`, `method_id: gen_play`, `title: "İçine, dışına"`, `steps`: ["Kaseyi masaya koyun, yanına bardağı bırakın.", "\"Bardağı kasenin içine koy\" deyin, sonra \"Şimdi dışına çıkar\" deyin.", "Her doğru hamlede birlikte alkışlayın."], `duration_min: 5`, `based_on_note: false`, `source: mock`. "Başka yöntem dene" → `approach: imitation`, `method_id: gen_imitation`, `title: "Benim yaptığımı yap"`, adımlar: ["Bardağı kasenin içine koyun ve çocuğunuza gösterin.", "\"Sen de yap\" deyip bardağı ona uzatın."].
 
 #### Sonuç girişi ve not analizi
 
@@ -493,6 +501,7 @@ timeout_*.jpg
 ### Kayıt, oturum ve ön tanıma
 
 - **v5 etkinlik (mock):** `gen_` öneki sözleşmedeki sabit etkinliği ve "Başka yöntem dene" alternatifini birebir dönmeli; `title`, `approach` alanları her planda olmalı; eski "Bilinen durumlar" ve "Uyarlama örneği" değişmeden geçmeli.
+- **v5.1 öğretmen notu (live):** öğretmen Deniz'e "Bu hafta renk ayırt etme üzerine çalışın" notu yazar. Farklı renkte en az iki malzemeli bir masayla plan istenir: `goal_id: g_attributes` (ya da renkle ilgili başka bir hedef), `based_on_note: true`, adımlarda malzemelerin gerçek renkleri geçmeli. Notu silip (ya da 30 gün eski sayıp) tekrar dene: `based_on_note: false`. Glimmer adaylarında `color` alanlarını RESULTS.md'ye yaz.
 - **v5 etkinlik (live, canlı prova):** aynı sahne masasıyla art arda 8 plan iste (her birine farklı sonuç gir). En az 4 farklı hedef ve 3 farklı yaklaşım görülmeli; hiçbir adımda yasak terim, onaylanmamış malzeme ya da ham ID olmamalı; her adım veliye hitap etmeli. `source` dağılımını (spark/fallback) ve süreleri RESULTS.md'ye yaz. Kötü ya da tuhaf bir etkinlik görürsen metniyle birlikte bulgu yaz.
 - **v4 giriş:** mock'ta kodu `GET /test/outbox`'tan oku. Doğru kod 200 ve çerez; yanlış kod, süresi dolmuş kod, 6. deneme ve ikinci kullanım hep aynı 401 `INVALID_CODE`. Yeni kod istenince eski kod çalışmamalı. Kayıtsız adres de 202 almalı ve outbox'a mail düşmemeli. Aynı adrese 15 dakikada 4. istek 429 ve `Retry-After`.
 - **Davet:** öğretmen Ela için davet oluşturur → outbox'taki bağlantıyla `GET /invites/{token}` → kabul 201 → veli `/tanisma`'ya yönlenir. Aynı token ikinci kez 404 `INVITE_INVALID`; iptal edilen ve süresi geçen (SQLite'ta `expires_at` geçmişe çekilerek) davet 404. Başka hesapta kayıtlı adrese davet 409 `EMAIL_IN_USE`; ama öğretmenin çıkardığı velinin adresine yeni veli daveti 201 ve kabulde aynı hesap yeniden bağlanır. Yönetici öğretmen davet eder, kabul eden öğretmen `/ogretmen`'e gider.

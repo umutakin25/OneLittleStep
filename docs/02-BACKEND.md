@@ -100,6 +100,8 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v5 (etkinliği Spark yazar, Cumartesi 15:00):** Canlı modda (`APP_MODE=live`) etkinlik artık hazır kalıptan seçilmez, Spark her seferinde yeni bir etkinlik yazar; sunucu bunu denetler. Hedefler 2'den 10'a çıkar (`backend/content/goals.v2.json`). Her etkinliğin bir **yaklaşımı** (`approach`) vardır; uyarlama artık yöntem yerine yaklaşıma göre yapılır. `Plan` yanıtına `title` ve `approach` alanları eklenir. Mock mod ve mock'taki "Bilinen durumlar" tablosu **değişmez** (eski 2 hedef, 5 kalıp); mock'ta v5'i göstermek için `gen_` fotoğraf öneki eklenir. Spark iki denemede de denetimden geçemezse eski kalıp yoluna (`source: fallback`) düşülür. Ayrıntı: "Etkinlik üretimi (v5)" bölümü.
 
+**v5.1 (Cumartesi 15:45):** (1) Spark öğretmenin son notlarını okur; not bir beceri istiyorsa (ör. "renk ayırt etme üzerine çalışın") uygun hedefi seçip etkinliği o yönde kurar ve `Plan.based_on_note: true` döner. (2) Hedefi artık Spark seçer: sunucu uygun hedefleri sıralı liste olarak verir, Spark listeden birini döner. (3) Glimmer her nesne için `color` verir; adaylar (`Material`) isteğe bağlı `color` taşır ve Spark'a gider. (4) Spark'a hiçbir örnek ya da kalıp verilmez, etkinliği kendisi bulur. Fallback kütüphanesi 15 kalıba çıkar (`fallback_templates.v1.json`).
+
 **v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
@@ -182,11 +184,12 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 - **Profile** `{age_band, answers: {question_id: value}, summary: string[], completed_at}`.
   - `summary` şablonlardan üretilen tarafsız "Başlangıç notları" satırlarıdır, model kullanılmaz.
   - Profil teşhis ya da değerlendirme değildir. "Eksik", "gecikme", "iyileştirme alanı" gibi ifadeler kullanılmaz.
-- **Material** `{id, label}`. **Hazard** `{id, label}`.
+- **Material** `{id, label, color}`. `color` yalnız fotoğraf adaylarında dolu olabilir, aksi halde null. **Hazard** `{id, label}`.
 - **Plan** `{id, goal_id, goal_title, goal_reason, method_id, method_title, method_version, title, approach, duration_min, support_level, reason, materials: Material[], steps: string[], source, created_at}`.
   - `title`: etkinliğin kısa adı (en fazla 50 karakter). Kalıp yolunda `method_title` ile aynıdır.
   - `approach`: `verbal`, `model`, `choice`, `imitation` veya `play`. Kalıp yolunda yöntemin katalogdaki `approach` alanından gelir.
-  - Spark'ın yazdığı etkinlikte `method_id` = `gen_{approach}`, `method_title` = `title`, `method_version` = 0.
+  - Spark'ın yazdığı etkinlikte `method_id` = `gen_{approach}`, `method_title` = `title`, `method_version` = 0. Fallback kalıbında `method_id` = kalıp ID'si (`tpl_…`).
+  - `based_on_note`: etkinlik öğretmen notuna göre kurulduysa `true`. Bu durumda `goal_reason` "Öğretmeninizin notuna göre seçildi" olur (kod `G_TEACHER_NOTE`).
   - `goal_reason`: bu hedefin neden seçildiği. Katalogdaki `goal_reason_texts` içinden gelir.
   - `reason`: bu yöntemin neden seçildiği. Katalogdaki `reason_texts` içinden gelir.
   - `steps` 1–3 Türkçe adımdan oluşur.
@@ -241,6 +244,7 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 | `kind` | `none`, `pair` (iki aynı nesne) veya `container` (kap) |
 | `hazard_ids` | `hazards.v1.json` içinden ID listesi, boş olabilir |
 | `catalog_id` | Nesne katalogdaki bir malzemeyse onun ID'si, değilse null |
+| `color` | Nesnenin baskın rengi: `kırmızı`, `mavi`, `yeşil`, `sarı`, `turuncu`, `mor`, `pembe`, `siyah`, `beyaz`, `gri`, `kahverengi` ya da null (şemada enum). Katalog eşleşmesinde de adayın `color` alanına yazılır |
 
 Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` listesi döner.
 
@@ -301,9 +305,12 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 
 Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level` aynı kural). Diğerlerinde `question_id` null: `suggested: false`, `support_level: modeling_allowed`.
 
-**Hedef seçimi (sunucu, deterministik):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. İlk hedef Spark'a verilir; `exclude_method_id` doluysa hedef aynı kalır. Böylece hafta içinde hedefler döner.
+**Hedef sıralaması (sunucu):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. Bu sıralı liste (`eligible_goals`) Spark'a gider. `exclude_method_id` doluysa liste yalnız mevcut hedefi içerir.
 
-**Spark'tan istenen** (JSON schema ile): `{approach, title, steps, materials_used, duration_min, reason_code}`.
+**Öğretmen notları:** öğrencinin son 30 gündeki en fazla 3 öğretmen notu (yeniden eskiye) Spark'a gider. Notlardaki öğrenci adı `[çocuk]` ile maskelenir (veli notundaki maskeleme kuralı). Not bir beceriye işaret ediyorsa Spark o beceriye en uygun uygun hedefi seçer; etmiyorsa listenin ilk hedefini seçer.
+
+**Spark'tan istenen** (JSON schema ile): `{goal_id, based_on_note, approach, title, steps, materials_used, duration_min, reason_code}`.
+- `goal_id` `eligible_goals` içinden (şemada enum). `based_on_note: true` ise en az bir öğretmen notu gönderilmiş olmalı, yoksa ret.
 - `approach` beş değerden biri; `exclude_method_id` = `gen_X` ise X olamaz. Aynı hedefte son 3 denemede kullanılmayan yaklaşım ve son sonucu `not_done` olmayan yaklaşım tercih edilir.
 - `title` ≤ 50, `steps` 1–3 adım, her adım 10–160 karakter, Türkçe, veliye hitap ("…koyun", "…deyin").
 - `materials_used`: onaylanan malzeme ID'lerinin boş olmayan alt kümesi. `duration_min` 2–10.
@@ -315,10 +322,11 @@ Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level`
 3. Yasak terimler (`backend/content/safety_terms.v1.json`, kelime başı eşleşme, Türkçe küçük harf): ağız/ağza, yut, çiğne, ye/yemek ("yemek kaşığı" malzeme adı hariç), fırlat, tırman, kes, bıçak, makas, ocak, sıcak, kaynar, ateş, çakmak, ilaç, deterjan, boğaz, boyun, bağla, "su dök", "su doldur", sıkıştır; teşhis dili: otizm, teşhis, tanı, tedavi, terapi, gecikme, eksik, bozukluk. Liste dosyadadır, koddan değiştirilmez.
 4. Link, e-posta adresi, `<`, `{` ya da emoji yok.
 5. `support_level` `verbal` olan hedefte `model` yaklaşımı seçilemez.
+6. Renk kullanılmışsa yalnız malzemelerin `color` değerleri geçebilir (adımlarda renk adı geçiyor ve o renkte malzeme yoksa ret).
 
-Ret olursa Spark **bir kez** daha çağrılır; ikinci mesaja ret sebebi eklenir. İkinci de geçmezse ya da toplam süre 20 saniyeyi aşarsa: seçilen hedef eski iki hedeften biriyse onun kalıbı, değilse v4 kalıp yolu çalışır (`source: fallback`). Spark'a çocuğun adı, fotoğraf ya da ham veli notu gitmez; yalnız yaş bandı, profil kodları, hedef, malzemeler ve son denemelerin hedef/yaklaşım/sonuç bilgisi gider.
+Ret olursa Spark **bir kez** daha çağrılır; ikinci mesaja ret sebebi eklenir. İkinci de geçmezse ya da toplam süre 20 saniyeyi aşarsa fallback: `eligible_goals` listesinin ilk hedefi için `fallback_templates.v1.json`'dan malzeme koşulu tutan, son 3 denemede kullanılmamış yaklaşımlı ilk kalıp (`source: fallback`). O hedefte kalıp yoksa listedeki bir sonraki hedef. Spark'a çocuğun adı, fotoğraf ya da ham veli notu gitmez; yaş bandı, profil kodları, sıralı hedefler, maskelenmiş öğretmen notları, malzemeler (renkleriyle) ve son denemelerin hedef/yaklaşım/sonuç bilgisi gider.
 
-**Mock'ta `gen_` öneki:** analiz `safe_` ile aynı adayları döner. Bu analizle istenen plan şu sabit etkinliktir: `goal_id: g_concepts`, `approach: play`, `method_id: gen_play`, `title: "İçine, dışına"`, `steps`: ["Kaseyi masaya koyun, yanına bardağı bırakın.", "\"Bardağı kasenin içine koy\" deyin, sonra \"Şimdi dışına çıkar\" deyin.", "Her doğru hamlede birlikte alkışlayın."], `duration_min: 5`, `source: mock`. "Başka yöntem dene" → `approach: imitation`, `method_id: gen_imitation`, `title: "Benim yaptığımı yap"`, adımlar: ["Bardağı kasenin içine koyun ve çocuğunuza gösterin.", "\"Sen de yap\" deyip bardağı ona uzatın."].
+**Mock'ta `gen_` öneki:** analiz `safe_` ile aynı adayları döner. Bu analizle istenen plan şu sabit etkinliktir: `goal_id: g_concepts`, `approach: play`, `method_id: gen_play`, `title: "İçine, dışına"`, `steps`: ["Kaseyi masaya koyun, yanına bardağı bırakın.", "\"Bardağı kasenin içine koy\" deyin, sonra \"Şimdi dışına çıkar\" deyin.", "Her doğru hamlede birlikte alkışlayın."], `duration_min: 5`, `based_on_note: false`, `source: mock`. "Başka yöntem dene" → `approach: imitation`, `method_id: gen_imitation`, `title: "Benim yaptığımı yap"`, adımlar: ["Bardağı kasenin içine koyun ve çocuğunuza gösterin.", "\"Sen de yap\" deyip bardağı ona uzatın."].
 
 #### Sonuç girişi ve not analizi
 
@@ -508,26 +516,236 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - `backend/content/goals.v2.json`: tablodaki 10 hedef (eski ikisi aynı ID ve `question_id` ile). `methods.v1.json`'daki her kalıba `approach` ekle: `meth_instr_give`, `meth_instr_show`, `meth_instr_put_in` → `verbal`; `meth_match_same`, `meth_match_distractor` → `choice`. `reason_texts` aynı kalır; `approach_labels`: verbal "Sözel yönerge", model "Model olma", choice "Seçim yapma", imitation "Taklit", play "Oyun içinde".
 - `backend/content/safety_terms.v1.json`: `banned` (kelime kökleri ve ifadeler), `allowed_phrases` ("yemek kaşığı" gibi istisnalar). Sözleşmedeki listeyle başla.
 - `app/ai/generator.py`: hedef seçimi, Spark çağrısı (`stage=spark_generate`, 12 sn), denetleyici (`validate_generated`), bir yeniden deneme, 20 sn toplam bütçe, fallback. Ret sebeplerini log'a kod olarak yaz (`gen_reject=banned_term` gibi), metni yazma.
-- Spark sistem promptu (İngilizce, çıktı Türkçe), olduğu gibi kullan:
+- Spark sistem promptu (v5.1, İngilizce, çıktı Türkçe), olduğu gibi kullan. Örnek ya da kalıp ekleme:
 
 ```text
-You write ONE short, playful home activity (2-10 minutes) that a parent does with their young child, in Turkish.
-The server already chose the skill goal. You choose the approach and write the activity.
-Rules:
-- Use ONLY the confirmed materials listed in INPUT. Mention each material you use by its Turkish phrase (phrase or phrase_acc). Do not add any other object.
-- 1 to 3 steps. Each step is one clear sentence (10-160 characters) addressed to the parent, in polite plural imperative (e.g. "Kaseyi masaya koyun.", "\"Topu ver\" deyin."). Put exact words the parent says in double quotes.
-- The activity must practise the given goal. Keep it concrete, physical and safe: no putting things in the mouth, eating, throwing, climbing, water, heat, cutting, cords around the body, small parts.
-- Never use diagnostic or clinical language (no autism, diagnosis, therapy, delay, deficit). Never mention the child's name. Be warm and encouraging; end with praise when natural.
-- approach: one of verbal, model, choice, imitation, play. Prefer an approach not used in recent_attempts for this goal; never pick the excluded approach; avoid an approach whose last outcome was not_done. If support_level is verbal, do not pick model.
+You design ONE short, playful home activity (2-10 minutes) that a parent does with their young child. Write it in Turkish.
+Be creative: invent a fresh activity that fits these exact materials. Do not reuse generic patterns like only "give me X".
+Choosing the goal:
+- eligible_goals is ordered by priority. If any teacher_notes ask for a skill (for example colours, waiting, naming, counting, in/out), choose the eligible goal that best serves that note, set based_on_note=true and build the activity around what the teacher asked. Otherwise choose the first goal and set based_on_note=false.
+Writing the activity:
+- Use ONLY the confirmed materials. Refer to each one with its Turkish phrase or phrase_acc. Do not add any other object.
+- If you mention colours, use only the colour values given for the materials (e.g. a green cup and a red ball -> "Yeşil olanı ver").
+- 1 to 3 steps, each one clear sentence of 10-160 characters, addressed to the parent in polite plural imperative ("Kaseyi masaya koyun."). Put the exact words the parent says in double quotes.
+- Safe and concrete: nothing in the mouth, no eating, throwing, climbing, water, heat, cutting, cords around the body, small parts.
+- No diagnostic or clinical words (autism, diagnosis, therapy, delay, deficit). Never use the child's name. Warm tone; praise at the end when natural.
+- approach: verbal, model, choice, imitation or play. Prefer one not used in recent_attempts for that goal, never the excluded one, avoid one whose last outcome was not_done. If the goal's support_level is verbal, do not pick model.
+- Fit age_band and the last outcomes: after not_done make it easier (fewer steps, show first); after independent make it a little harder.
 - title: max 50 characters, Turkish, no emoji.
-- Match difficulty to age_band and to the last outcomes: after not_done make it easier (fewer steps, more modelling); after independent make it a little harder.
-- reason_code: R_ALTERNATIVE if exclude_approach is set; R_FIRST_TRY if the goal has no previous attempt or the last outcome is unclear; otherwise R_PREV_<LAST OUTCOME IN UPPERCASE>.
+- reason_code: R_ALTERNATIVE if exclude_approach is set; R_FIRST_TRY if the chosen goal has no previous attempt or its last outcome is unclear; otherwise R_PREV_<LAST OUTCOME IN UPPERCASE>.
 Return only the JSON object.
 ```
 
-- Spark girdisi: `{goal: {id, title, description, support_level}, age_band, profile_codes, materials: [{id, label, phrase, phrase_acc, tags}], recent_attempts: [{approach, outcome}] (bu hedefte son 3), exclude_approach}`. Yeniden denemede kullanıcı mesajına `"Previous answer was rejected: <ret kodu>. Fix it."` ekle.
+- Spark girdisi: `{eligible_goals: [{id, title, description, support_level, suggested, attempts_this_week, recent_attempts: [{approach, outcome}]}], teacher_notes: [{text, days_ago}], age_band, profile_codes, materials: [{id, label, phrase, phrase_acc, tags, color}], exclude_approach}`. Notlarda öğrenci adı `[çocuk]` ile maskeli. Yeniden denemede kullanıcı mesajına `"Previous answer was rejected: <ret kodu>. Fix it."` ekle.
+- **Glimmer:** şemaya `color` alanını ekle (sözleşmedeki enum ya da null); promptta "dominant colour of the object, in Turkish, from the list, or null". Adayların `color` değeri analiz kaydında saklanır ve `Material.color` olarak döner; katalog eşleşmesinde de korunur.
+- **`goal_reason_texts`'e ekle:** `G_TEACHER_NOTE`: "Öğretmeninizin notuna göre seçildi".
+- **Fallback kalıpları:** `backend/content/fallback_templates.v1.json` dosyasını aşağıdakiyle oluştur. Yer tutucular: `{m1}`, `{m1_acc}`, `{m2}`, `{m2_acc}` (seçim sırasındaki 1. ve 2. malzemenin `phrase` / `phrase_acc`'ı); `{c_acc}` `container` etiketli malzemenin, `{o_acc}` öteki malzemenin `phrase_acc`'ı; `{c2_color}` 2. malzemenin rengi (ilk harfi büyük). Adım ilk harfi Türkçe kuralla büyütülür (mevcut kural). `needs_two_colors: true` olan kalıp yalnız iki malzemenin farklı ve dolu `color` değeri varsa seçilir. `pair` etiketli tek malzeme `min_materials: 2` koşulunu da sağlar.
+
+```json
+[
+ {
+  "id": "tpl_give",
+  "goal_id": "g_instruction",
+  "approach": "verbal",
+  "title": "Ver bakalım",
+  "min_materials": 1,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} masaya koyun.",
+   "Elinizi uzatıp \"{m1_acc} ver\" deyin.",
+   "Verince \"Aferin!\" deyip birlikte alkışlayın."
+  ]
+ },
+ {
+  "id": "tpl_put_in",
+  "goal_id": "g_instruction",
+  "approach": "model",
+  "title": "İçine koy",
+  "min_materials": 2,
+  "needs_tags": [
+   "container"
+  ],
+  "steps": [
+   "{c_acc} masaya koyun, {o_acc} yanına bırakın.",
+   "Önce siz {o_acc} içine koyup gösterin, sonra çıkarın.",
+   "\"Sen de içine koy\" deyin ve bekleyin."
+  ]
+ },
+ {
+  "id": "tpl_match_pair",
+  "goal_id": "g_matching",
+  "approach": "choice",
+  "title": "Eşini bul",
+  "min_materials": 1,
+  "needs_tags": [
+   "pair"
+  ],
+  "steps": [
+   "Çiftin bir tekini masaya koyun, diğerini elinizde tutun.",
+   "Elinizdekini gösterip \"Aynısını bul\" deyin.",
+   "Bulunca ikisini yan yana koyup övün."
+  ]
+ },
+ {
+  "id": "tpl_match_choice",
+  "goal_id": "g_matching",
+  "approach": "choice",
+  "title": "Hangisi aynı?",
+  "min_materials": 2,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} ve {m2_acc} masaya yan yana koyun.",
+   "{m1_acc} işaret edip \"Bunun aynısı hangisi?\" diye sorun.",
+   "Doğru olanı gösterirse birlikte alkışlayın."
+  ]
+ },
+ {
+  "id": "tpl_imitate_tap",
+  "goal_id": "g_imitation",
+  "approach": "imitation",
+  "title": "Benim gibi yap",
+  "min_materials": 1,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} masaya iki kez hafifçe vurun.",
+   "\"Sen de yap\" deyip {m1_acc} ona verin.",
+   "Yapınca gülümseyip \"Aynı benim gibi!\" deyin."
+  ]
+ },
+ {
+  "id": "tpl_imitate_lift",
+  "goal_id": "g_imitation",
+  "approach": "imitation",
+  "title": "Yukarı, aşağı",
+  "min_materials": 1,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} yavaşça yukarı kaldırıp indirin.",
+   "\"Şimdi sen\" deyin ve hareketi bir kez daha gösterin."
+  ]
+ },
+ {
+  "id": "tpl_where",
+  "goal_id": "g_naming",
+  "approach": "choice",
+  "title": "Nerede?",
+  "min_materials": 2,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} ve {m2_acc} yan yana koyun.",
+   "\"{m1} nerede?\" diye sorun ve göstermesini bekleyin.",
+   "Gösterirse adını tekrar edip övün."
+  ]
+ },
+ {
+  "id": "tpl_name_it",
+  "goal_id": "g_naming",
+  "approach": "verbal",
+  "title": "Bu ne?",
+  "min_materials": 1,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} gösterip \"Bu ne?\" diye sorun.",
+   "Söylerse ya da gösterirse övün; söylemezse adını siz söyleyip tekrar sorun."
+  ]
+ },
+ {
+  "id": "tpl_turns",
+  "goal_id": "g_turn_taking",
+  "approach": "play",
+  "title": "Önce ben, sonra sen",
+  "min_materials": 1,
+  "needs_tags": [],
+  "steps": [
+   "\"Önce ben\" deyip {m1_acc} birkaç saniye tutun.",
+   "\"Şimdi sen\" deyip {m1_acc} ona verin.",
+   "Üç tur sırayla devam edin."
+  ]
+ },
+ {
+  "id": "tpl_look",
+  "goal_id": "g_joint_attention",
+  "approach": "play",
+  "title": "Bak, burada!",
+  "min_materials": 1,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} yüzünüzün yanında tutun.",
+   "Size bakınca \"Bak!\" deyip gülümseyin ve {m1_acc} ona verin."
+  ]
+ },
+ {
+  "id": "tpl_in_out",
+  "goal_id": "g_concepts",
+  "approach": "play",
+  "title": "İçine, dışına",
+  "min_materials": 2,
+  "needs_tags": [
+   "container"
+  ],
+  "steps": [
+   "{c_acc} masaya koyun, {o_acc} yanına bırakın.",
+   "\"İçine koy\" deyin, sonra \"Şimdi dışarı çıkar\" deyin.",
+   "Her doğru hamlede birlikte alkışlayın."
+  ]
+ },
+ {
+  "id": "tpl_on_top",
+  "goal_id": "g_concepts",
+  "approach": "verbal",
+  "title": "Üstüne koy",
+  "min_materials": 2,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} ve {m2_acc} masaya koyun.",
+   "\"{m1_acc} üstüne koy\" deyin; gerekirse elinizle yönlendirin."
+  ]
+ },
+ {
+  "id": "tpl_two_sides",
+  "goal_id": "g_sorting",
+  "approach": "choice",
+  "title": "Herkes yerine",
+  "min_materials": 2,
+  "needs_tags": [],
+  "steps": [
+   "Masada iki yer ayırın: bir yana {m1_acc}, öbür yana {m2_acc} koyun.",
+   "İkisini ortada karıştırın.",
+   "\"Yerine koy\" deyip her birini kendi yerine koymasını bekleyin."
+  ]
+ },
+ {
+  "id": "tpl_count",
+  "goal_id": "g_counting",
+  "approach": "verbal",
+  "title": "Birlikte sayalım",
+  "min_materials": 2,
+  "needs_tags": [],
+  "steps": [
+   "{m1_acc} ve {m2_acc} yan yana dizin.",
+   "Her birine dokunarak \"Bir, iki\" diye birlikte sayın.",
+   "\"Kaç tane?\" diye sorun, cevabını övün."
+  ]
+ },
+ {
+  "id": "tpl_color",
+  "goal_id": "g_attributes",
+  "approach": "choice",
+  "title": "Renkleri seç",
+  "min_materials": 2,
+  "needs_tags": [],
+  "needs_two_colors": true,
+  "steps": [
+   "{m1_acc} ve {m2_acc} yan yana koyun.",
+   "\"{c2_color} olanı ver\" deyin.",
+   "Doğru olanı verirse rengini tekrar edip övün."
+  ]
+ }
+]
+```
+
 - Haftalık rapor ve öğretmen paneli 10 hedefi katalogdan okur; `by_goal` yalnız denemesi olan hedefleri listeler.
-- Testler (sahte Spark istemcisiyle): geçerli etkinlik kabul; yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, verbal hedefte `model` ret; ilk ret sonrası ikinci deneme kabul; iki ret → fallback; 20 sn aşımı → fallback; hedef rotasyonu (aynı hafta 3 planda 3 farklı hedef, malzeme uygunsa); `gen_` mock öneki sözleşmedeki sabit etkinlik ve alternatifi; eski mock "Bilinen durumlar" testleri aynen geçer.
+- Testler (sahte Spark istemcisiyle): öğretmen notu "renk ayırt etme üzerine çalışın" varken Spark'a notun maskeli gittiği; `based_on_note: true` ve not yokken ret; `goal_id` listede değilse ret; malzemede olmayan renk adı ret; Glimmer `color` adaylara yazılıyor; her fallback kalıbı uygun malzemeyle doğru Türkçe cümle üretiyor (15 kalıp, ham yer tutucu kalmıyor); geçerli etkinlik kabul; yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, verbal hedefte `model` ret; ilk ret sonrası ikinci deneme kabul; iki ret → fallback; 20 sn aşımı → fallback; hedef rotasyonu (aynı hafta 3 planda 3 farklı hedef, malzeme uygunsa); `gen_` mock öneki sözleşmedeki sabit etkinlik ve alternatifi; eski mock "Bilinen durumlar" testleri aynen geçer.
 
 **Giriş, davet ve oturum (v4)**
 - Sözleşmedeki "Giriş, davet ve oturum (v4)" kurallarını birebir uygula. Eski `POST /session` (kodla giriş), `POST /parent/register`, `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` ve öğrenci `invite_code` alanı kalkar.
