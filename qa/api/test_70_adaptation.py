@@ -176,4 +176,4 @@ def test_no_eligible_first_plan_409_not_reachable_with_catalog(fresh, api_factor
     p = api_factory(fresh.base_url).login_demo_parent()
     for mid in o.materials():
         assert ok(p.plan(None, [mid]), 201)["goal_id"]
-    pytest.xfail("409 NO_ELIGIBLE_METHOD (ilk plan) mevcut katalogla üretilemiyor — koordinatöre bildirildi")
+    pytest.xfail("409 NO_ELIGIBLE_METHOD (ilk plan) katalogla API üzerinden üretilemiyor (S-1); sözleşme v3.1: birim testiyle sınanır")

@@ -59,11 +59,13 @@ def tr_lower(text: str) -> str:
 
 
 def tr_capitalize_first(text: str) -> str:
-    if not text:
+    """Sözleşme v3.1: cümledeki ilk harf büyütülür, baştaki tırnak gibi işaretler atlanır ('"bardağı…"' → '"Bardağı…"')."""
+    idx = next((i for i, ch in enumerate(text) if ch.isalpha()), None)
+    if idx is None:
         return text
-    first = text[0]
+    first = text[idx]
     up = {"i": "İ", "ı": "I"}.get(first, first.upper())
-    return up + text[1:]
+    return text[:idx] + up + text[idx + 1:]
 
 
 # --------------------------------------------------------------------------- not

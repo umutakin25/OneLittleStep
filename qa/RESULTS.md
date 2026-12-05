@@ -2,6 +2,26 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 4 · Q-1 düzeltmesi, main @ `db0bb6a`: `qa/e2e` (2026-12-05)
+
+`qa/e2e` dalına `origin/main` @ `db0bb6a238d9a8bcfcb6cca31877af06a676d174` birleştirildi (backend v3.1 PR #7, frontend v3.1 PR #8, v3.1 güncellemesi dokümanı).
+
+| Adım | Sonuç |
+|---|---|
+| `npm run build` / `npm test` | geçti / 35 geçti |
+| `pytest` (backend birim) | 157 geçti |
+| `pytest -q` (qa: api + e2e) | **175 geçti, 0 kaldı, 1 xfail** |
+
+- **Q-1 kapandı.** `qa/lib/oracle.py::tr_capitalize_first` sözleşmeye (e06cf28) göre ilk **harfi** büyütüyor, baştaki tırnak atlanıyor. Kalan 4 uyarlama testi geçti.
+- **S-1:** xfail bırakıldı (sözleşme v3.1: "API testini xfail bırak"). xfail gerekçesi güncellendi.
+- `tools/live_probe.py`: `--photo` (gerçek fotoğraf; aday/elenen nesneler adlarıyla, süre, elenen nesnenin adaya sızıp sızmadığı) ve `--skip-notes` eklendi.
+
+### Bulgular (koordinatöre)
+
+**N-1 · İçerik/backend · `h_small_part` grubu dokümanla uyuşmuyor.** `db0bb6a` dokümanı "`h_small_part` artık `exclude` grubunda" diyor; `backend/content/hazards.v1.json` içinde hâlâ `"group": "reject"`. Bu hâliyle tek bir küçük nesne fotoğrafı reddettirir (UNSAFE_OBJECT). Backend'de içerik güncellemesi bekleniyor; güncellenince canlı provada kontrol edilecek.
+
+**N-2 · Backend birim testi · S-1 için ilk plan testi yok.** Doküman "ilk planda 409 `NO_ELIGIBLE_METHOD` kuralının backend birim testinde (`tests/test_rules.py`) olduğunu doğrula" diyor. `test_rules.py` yalnız "Başka yöntem dene" sonrasındaki `NoEligibleMethod` durumunu sınıyor (`test_known_cases`, `PAIR` + exclude); **boş uygun çift listesiyle ilk plan** için birim testi yok. Öneri: `eligible_pairs` boş dönen bir malzeme kümesiyle (ör. `graspable` etiketi olmayan test malzemesi) `choose` çağrısının `NoEligibleMethod` attığını sınayan bir test.
+
 ## Koşu 3 · Entegrasyon v3.1 (yarı açık tanıma): `verify/integration-3` (2026-12-05)
 
 ### Ortam ve commit'ler
