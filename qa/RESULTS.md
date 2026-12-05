@@ -2,6 +2,34 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 10 · Sözleşme v5 / v5.1 hazırlığı, main @ `5b1b972`: `qa/v5` (2026-12-05)
+
+`main` @ `5b1b97279` (yalnız dokümanlar: sözleşme v5, v5.1, L-3b). **Backend v5 henüz yok** (`feat/backend` son commit `03db45f`, v4). Bu koşu testleri önceden yazar; backend gelince yeniden koşulacak.
+
+| Adım | Sonuç |
+|---|---|
+| `pytest -q api` (qa, mock) | **197 geçti, 7 kaldı, 1 xfail (S-1)** |
+| Kalan 7 | hepsi yeni `api/test_95_gen_v5.py`; backend v5'i bekliyor (`gen_` sabit etkinlik yok, planlarda `title`/`approach`/`based_on_note` yok, adaylarda `color` yok) |
+| Eski "Bilinen durumlar", "Uyarlama örneği" ve diğer akışlar | değişmeden geçti |
+
+### Yeni testler (mock) · `api/test_95_gen_v5.py`
+
+- `gen_` analizi `safe_` ile aynı adayları ve elenenleri dönüyor; her adayda `color` alanı var.
+- `gen_` planı sözleşmedeki sabit etkinlik: `g_concepts`, `play`, `gen_play`, "İçine, dışına", üç adım birebir, 5 dk, `method_version: 0`, `based_on_note: false`, `source: mock`; sonucu girilebiliyor.
+- "Başka yöntem dene" (`exclude_method_id: gen_play`) → `gen_imitation`, "Benim yaptığımı yap", iki adım birebir, aynı hedef.
+- Kalıp yolunda (`safe_`, `pair_`, `open_`) her planda `title` = `method_title`, `approach` beş değerden biri (katalogda varsa onunla aynı), `based_on_note: false`, `gen_` yok.
+- Mock'ta öğretmen notu planı değiştirmiyor.
+- Fikstür: `fixtures/photos/gen_table.jpg` (sentetik, `safe_` sahnesiyle aynı).
+
+### Canlı prova aracı (live, backend v5 yayına çıkınca)
+
+`tools/live_probe.py` v4 girişine taşındı (`--login demo` varsayılan, `--login email` kodu sorar; eski `--parent-code` kalktı) ve v5 kontrolleri eklendi:
+
+- `--v5-plans 8 --photo masa.jpg`: aynı masayla art arda 8 plan, her birine sırayla `independent`/`assisted`/`not_done` girilir. Özet: farklı hedef sayısı (≥ 4), farklı yaklaşım sayısı (≥ 3), `source` dağılımı, süreler. Her plan için denetim: `title` ≤ 50, 1–3 adım, adım 10–160 karakter, 2–10 dk, yalnız onaylanan malzemeler, yasak terimler (sunucudaki `safety_terms.v1.json`, yoksa sözleşmedeki liste; ekli haller de: "ağzına", "kesin", "yemesin"), ham ID, link/e-posta/`<`/`{`/emoji, veliye hitap ("…koyun", "…deyin"), malzemelerde olmayan renk adı.
+- `--v5-note --photo renkli_masa.jpg`: Elif Hanım Deniz'e "Bu hafta renk ayırt etme üzerine çalışın." yazar → Deniz'in planı (`based_on_note: true`, renk hedefi, adımlarda malzemelerin gerçek renkleri beklenir); davetle Ela'ya yeni veli → `based_on_note: false`; Deniz'e 3 tarafsız not → renk notu 4. sıraya düşer, `based_on_note: false` beklenir. Adayların `color` değerleri yazılır.
+- `--pencil --photo kalem_kutusu.jpg`: L-3b, kapalı kalem kutusu aday olmalı, elenmemeli.
+- Not: canlı sunucuda Deniz'e yazılan notlar ve Ela'ya eklenen QA velisi kalıcıdır; sahne öncesi veritabanı sıfırlanmalı ya da notlar bilinmeli.
+
 ## Koşu 9 · v4 tam (backend + frontend), main @ `7b9b565`: `qa/v4` (2026-12-05)
 
 `qa/v4` dalına `origin/main` @ `7b9b565c730329c25997fc3d8ec58af5ab69b8ca` birleştirildi: frontend v4 PR #19 (`d09e41f`…`34bcc40`: e-postalı giriş, davet sayfası, 13 Öğrencilerim, 14 Yönetim) ve backend `03db45f` (`AUTH_IP_LIMIT`, çıkarılan velinin yeniden daveti).
