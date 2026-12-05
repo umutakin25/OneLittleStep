@@ -633,7 +633,7 @@ Kaynak: `GET /parent/home`. Yukarıdan aşağıya:
 - Başlık "Neleri kullanabiliriz?".
 - Fotoğraf yoksa iki seçenek: ana düğme "Fotoğraf çek", ikincil düğme "Galeriden yükle".
 - Önizlemede "Kaldır" eylemi ve ana düğme "Malzemeleri bul".
-- Bilgi notu: "Fotoğraf analiz için OpenRouter'a gönderilir, uygulamada saklanmaz."
+- Bilgi notu: "Fotoğraf yapay zekâ ile incelenir, saklanmaz."
 - İkincil eylem: "Malzemeyi elle seç" → etkinlik ekranı, `analysis_id = null`, katalog listesiyle.
 - Analiz sürerken düğmeyi kilitle ve "Fotoğraf inceleniyor, bu 20 saniye kadar sürebilir" yaz. İstemcide 25 saniyeden kısa zaman aşımı koyma (Glimmer bütçesi 20 sn).
 - `POST /parent/analyses` sonucuna göre: `ready` → etkinlik ekranı. `rejected` veya `manual_required` → 07. 413 veya 415 → yükleyicinin yanında hata.
