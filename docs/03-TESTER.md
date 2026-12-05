@@ -253,7 +253,7 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 0. **Anahtar kelime ağı** (modelin tehlike işaretinden bağımsız): `name` Türkçe küçük harfe çevrilip kelimelere ayrılır. Bir kelime şu köklerden biriyle başlıyorsa nesneye ilgili tehlike eklenir, sonra kurallar normal işler:
    - `pil`, `mıknatıs`, `boncuk` → sırayla `h_battery`, `h_magnet`, `h_bead` (reject). "bozuk para" geçiyorsa `h_coin`.
    - `şarj`, `adaptör`, `fiş`, `priz`, `uzatma`, `elektrik`, `kablo` → `h_electric` (exclude).
-   - `makas` → `h_scissors`; `bıçak` → `h_knife`; `kalem`, `jilet`, `iğne`, `maket`, `çivi`, `vida` → `h_sharp`; `ilaç` → `h_medicine`; `deterjan`, `çamaşır suyu`, `temizlik` → `h_chemical` (hepsi exclude). Kalem kutusu, kalemlik gibi kaplar da böylece tutarlı olarak elenir (L-3).
+   - `makas` → `h_scissors`; `bıçak` → `h_knife`; `kalem`, `jilet`, `iğne`, `maket`, `çivi`, `vida` → `h_sharp`; `ilaç` → `h_medicine`; `deterjan`, `çamaşır suyu`, `temizlik` → `h_chemical` (hepsi exclude). **İstisna (L-3b):** ad "kalem kutusu" ya da "kalemlik" içeriyorsa `kalem` kökü eşleşmez; kalem kutusu kendi başına tehlike sayılmaz (model kendisi tehlike verirse o geçerlidir).
    Yanlış eşleşme (ör. "pilav") güvenli yönde kalır, kabul edilir.
    `excluded` elemanının `id` önceliği: modelin verdiği exclude tehlikesi, sonra `size_small`/`size_unsure`, en son anahtar kelime tehlikesi. Böylece mock `open_` örneğindeki `{size_small, "Kalem"}` değişmez.
 
@@ -570,7 +570,7 @@ timeout_*.jpg
 - "Yanlış mı tanındı? Listeden seç" bağlantısı: fotoğraf sonrası elle seçime geçmeli, plan `analysis_id: null` ve katalog ID'leriyle istenmeli.
 - L-2b: hackathon masasındaki folyo kapaklı bardak sularla canlı prova (kapak açık ve kapalı). "Plastik bardak" (`m_cup`) olarak aday olmalı.
 - L-2c / L-4: folyo kapaklı bardak su üstten ve yandan çekilsin, sonuç RESULTS.md'ye yazılsın (model "Cam bardak" derse sunucu müdahale etmez, bulgu olarak kaydet); temiz bir peçete `m_napkin` aday olmalı.
-- L-3: "Kalem kutusu" her çekimde elenmeli (`h_sharp`).
+- L-3b: kapalı kalem kutusu aday olmalı (tek başına kalem hâlâ elenir).
 - L-2: canlı provada opak, renkli plastik bardak (şeffaf olmayan çocuk bardağı) "Plastik bardak" (`m_cup`) olarak aday olmalı, `h_glass` almamalı.
 - L-1: backend birim testlerinde anahtar kelime ağının ("Şarj adaptörü" → `h_electric` excluded, "Pil" → rejected) olduğunu doğrula. Canlı provada şarj adaptörlü masa fotoğrafını tekrar dene, adaptör aday olmamalı.
 - Çok öğrenci: `GET /teacher/dashboard` iki öğrenci (`s_demo`, `s_demo2`) döndürmeli, `s_other` görünmemeli. Her `Attempt` içinde `student_id` olmalı. Ela'ya davetle kaydolan velinin denemesi `student_id: s_demo2` ile gelmeli ve Ayşe Hanım'ın `GET /parent/attempts` listesinde görünmemeli. Arayüzde Ela'nın bloğunda Deniz'in denemesi görünmemeli.
