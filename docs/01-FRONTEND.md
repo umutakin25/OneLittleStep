@@ -575,6 +575,7 @@ Tek ekranda iki durum vardır.
 - Adaylar etkinlik renklerinde çiplerdir. İlk 3 aday seçili gelir. Dokunarak değiştirilir, en fazla 3. Kartta "Dokunarak düzelt" ipucu yazar.
 - Elle seçimde başlık "Malzemeleri seç" olur ve `GET /materials` listesi gösterilir.
 - `excluded` doluysa üstü çizili adla tek satır: "Makas güvenlik için etkinliğe alınmadı."
+- Fotoğraf yolunda adayların altında ikincil bağlantı: "Yanlış mı tanındı? Listeden seç". Dokununca aynı ekran elle seçime geçer (`analysis_id = null`, `GET /materials` katalog listesi, seçili adaylar temizlenir). Veli yanlış adlandırılan ya da yanlışlıkla elenen bir nesneyi (ör. plastik bardak) katalogdan seçebilir. Plan henüz istenmediyse görünür, plan geldikten sonra gizlenir.
 - Onay kutusu: "Malzemeler evde var, uygun boyutta ve etkinlik boyunca yanında olacağım."
 - Ana düğme: "Etkinliği hazırla" → `POST /parent/plans`.
 

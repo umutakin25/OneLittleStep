@@ -481,6 +481,7 @@ timeout_*.jpg
 
 - Anonim istek 401, ters rol 403 dönmeli.
 - Başka ilişkideki ID'ler (`s_other`, `pl_other`, `at_other`) 404 dönmeli. `GET /parent/attempts` başkasının denemesini içermemeli.
+- "Yanlış mı tanındı? Listeden seç" bağlantısı: fotoğraf sonrası elle seçime geçmeli, plan `analysis_id: null` ve katalog ID'leriyle istenmeli.
 - L-2: canlı provada plastik bardak "Plastik bardak" (`m_cup`) olarak aday olmalı, `h_glass` almamalı.
 - L-1: backend birim testlerinde anahtar kelime ağının ("Şarj adaptörü" → `h_electric` excluded, "Pil" → rejected) olduğunu doğrula. Canlı provada şarj adaptörlü masa fotoğrafını tekrar dene, adaptör aday olmamalı.
 - Çok öğrenci: `GET /teacher/dashboard` iki öğrenci (`s_demo`, `s_demo2`) döndürmeli, `s_other` görünmemeli. Her `Attempt` içinde `student_id` olmalı. `INVITE_CODE_2` ile kaydolan velinin denemesi `student_id: s_demo2` ile gelmeli ve Ayşe Hanım'ın `GET /parent/attempts` listesinde görünmemeli. Arayüzde Ela'nın bloğunda Deniz'in denemesi görünmemeli.
