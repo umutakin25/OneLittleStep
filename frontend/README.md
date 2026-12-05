@@ -1,6 +1,11 @@
 # OneLittleStep · Frontend
 
-React + Vite + TypeScript ile yazılmış mobil PWA. İşletme yöneticisi, öğretmen ve veli rolleri aynı uygulamada çalışır; herkes e-postasına gelen 6 haneli kodla girer (sözleşme v4).
+React + Vite + TypeScript ile yazılmış mobil PWA. İşletme yöneticisi, öğretmen ve veli rolleri aynı uygulamada çalışır; herkes e-postasına gelen 6 haneli kodla girer (sözleşme v4). Etkinlik kartı sözleşme v5'e göredir (başlık, yaklaşım etiketi, "Öğretmeninizin notuna göre" rozeti).
+
+**Üretim adresi:** https://app.onelittlestep.app. Backend derlenmiş arayüzü aynı adresten sunar (Cloudflare Tunnel servisi); ayrıntı `backend/README.md`'de.
+
+**Giriş (v4):** e-posta → "Kod gönder" → e-postaya gelen 6 haneli kod. Sabit kod ya da QR yok. Yönetici öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel davet bağlantısıyla ekler. Sunucuda `DEMO_MODE=true` ise giriş ekranında "Demo hesapları" ile hazır hesaplara tek dokunuşla girilir (hesaplar aşağıdaki tabloda).
+
 Komutlar Windows PowerShell içindir. Tüm komutlar `frontend/` dizininde çalıştırılır.
 
 Gereken sürüm: Node 20 veya üstü (Node 24 ile denendi).
@@ -18,9 +23,11 @@ npm ci
 npm run dev
 ```
 
-Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşme v4'ü tarayıcıda taklit eder: durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve deterministik seçim kuralı backend ile aynıdır. Katalog doğrudan `../backend/content/*.v1.json` dosyalarından okunur. Veriler tarayıcının `localStorage` alanında tutulur.
+Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşmeyi (v4 giriş ve davetler, v5 için `gen_` öneki) tarayıcıda taklit eder: durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve deterministik seçim kuralı backend ile aynıdır. Katalog doğrudan `../backend/content/` altındaki dosyalardan okunur (malzeme, tehlike, yöntem ve ön tanıma `*.v1.json`; 10 hedef `goals.v2.json`). Veriler tarayıcının `localStorage` alanında tutulur.
 
 **Giriş (mock):** e-posta → "Kod gönder" → kod. Kayıtlı adreslere gelen kod her zaman `000000`'dır. Kayıtlı olmayan adres için de "kod gönderildi" görünür ama kod çalışmaz.
+
+Demo hesapları (mock'ta ve backend seed'inde aynı adresler):
 
 | Rol | E-posta |
 |---|---|
@@ -57,9 +64,9 @@ npm run dev:live
 
 Backend'in `APP_ORIGIN` listesinde `http://localhost:5173` bulunmalıdır.
 
-## 3 · Telefonda deneme (Cloudflare Quick Tunnel)
+## 3 · Yerel geliştirme: telefonda deneme (Cloudflare Quick Tunnel)
 
-Kamera, sesle dikte ve "Ana ekrana ekle" için HTTPS gerekir. `vite.config.ts` dosyasında `server.host: true` ve `server.allowedHosts: ['.trycloudflare.com']` ayarlıdır.
+Bu bölüm yalnız yerel geliştirme içindir; üretim adresi https://app.onelittlestep.app kalıcı Cloudflare Tunnel ile çalışır. Kamera, sesle dikte ve "Ana ekrana ekle" için HTTPS gerekir. `vite.config.ts` dosyasında `server.host: true` ve `server.allowedHosts: ['.trycloudflare.com']` ayarlıdır.
 
 Mock ile, yalnız Vite:
 
@@ -77,7 +84,7 @@ cloudflared tunnel --url http://localhost:5173
 
 Bu durumda tünel adresini (`https://xxxx.trycloudflare.com`) backend'in `APP_ORIGIN` listesine ekleyip backend'i yeniden başlatın.
 
-Dağıtımda tünel yalnız FastAPI portuna (8000) gider ve FastAPI derlenmiş arayüzü aynı adresten sunar (aşağıya bakın).
+Üretimde (`app.onelittlestep.app`) tünel yalnız FastAPI portuna (8000) gider ve FastAPI derlenmiş arayüzü aynı adresten sunar (aşağıya bakın).
 
 ## 4 · Üretim derlemesi
 

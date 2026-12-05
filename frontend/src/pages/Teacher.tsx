@@ -62,8 +62,11 @@ function NoteForm({ student, lastNote, onSent }: { student: Student; lastNote: N
         value={text}
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
-        aria-describedby={`${id}-count`}
+        aria-describedby={`${id}-hint ${id}-count`}
       />
+      <p id={`${id}-hint`} className="note-hint muted small">
+        Not veliye görünür. Etkinlik önerileri için adlar gizlenerek yapay zekâya da gönderilir.
+      </p>
       <div className="note-meta">
         <span id={`${id}-count`}>{text.length}/500</span>
         <Button className="btn-small" onClick={submit} busy={busy} busyLabel="Gönderiliyor…" disabled={!text.trim()}>

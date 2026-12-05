@@ -819,7 +819,7 @@ details > summary {
 }
 .counters {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .counter {
@@ -840,6 +840,7 @@ details > summary {
   color: var(--text-2);
   line-height: 1.2;
   display: block;
+  overflow-wrap: anywhere;
 }
 .counter-independent {
   border-color: var(--primary);
@@ -931,6 +932,23 @@ details > summary {
 .goal-table thead th {
   color: var(--text-2);
   font-size: 0.8rem;
+}
+.goal-table th[scope='row'] {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+/* 390 px'te hedef tablosu kart içine sığsın (yatay kaydırma yerine). */
+@media (max-width: 480px) {
+  .report-body {
+    padding: 12px;
+  }
+  .goal-table th,
+  .goal-table td {
+    padding: 8px 3px;
+  }
+  .goal-table thead th {
+    font-size: 0.72rem;
+  }
 }
 
 /* ---------------------------------------------------------------- fotoğraf */
@@ -1209,6 +1227,9 @@ details > summary {
   font-weight: 800;
   margin: 0;
 }
+.note-hint {
+  margin: 6px 0 0;
+}
 .note-meta {
   display: flex;
   justify-content: space-between;
@@ -1383,13 +1404,27 @@ details > summary {
 .student-head p {
   margin: 0;
 }
+/* Dar ekranda tek sütun kart genişliğini aşmasın: örtük `auto` sütun, tablonun
+   en küçük içerik genişliğine büyüyüp sayfayı sağa taşırıyordu (390 px). */
 .student-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+.student-grid > * {
+  min-width: 0;
 }
 .student-grid > section.sub-card:first-child,
 .student-grid > section.sub-card {
   margin-top: 0;
+}
+@media (max-width: 480px) {
+  .student-block {
+    padding: 14px 12px;
+  }
+  .student-grid .sub-card {
+    padding: 12px;
+  }
 }
 @media (min-width: 860px) {
   .student-grid {
