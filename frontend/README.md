@@ -23,7 +23,7 @@ npm ci
 npm run dev
 ```
 
-Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşmeyi (v4 giriş ve davetler, v5 için `gen_` öneki) tarayıcıda taklit eder: durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve deterministik seçim kuralı backend ile aynıdır. Katalog doğrudan `../backend/content/*.v1.json` dosyalarından okunur. Veriler tarayıcının `localStorage` alanında tutulur.
+Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşmeyi (v4 giriş ve davetler, v5 için `gen_` öneki) tarayıcıda taklit eder: durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve deterministik seçim kuralı backend ile aynıdır. Katalog doğrudan `../backend/content/` altındaki dosyalardan okunur (malzeme, tehlike, yöntem ve ön tanıma `*.v1.json`; 10 hedef `goals.v2.json`). Veriler tarayıcının `localStorage` alanında tutulur.
 
 **Giriş (mock):** e-posta → "Kod gönder" → kod. Kayıtlı adreslere gelen kod her zaman `000000`'dır. Kayıtlı olmayan adres için de "kod gönderildi" görünür ama kod çalışmaz.
 
