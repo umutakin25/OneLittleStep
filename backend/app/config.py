@@ -15,10 +15,6 @@ log = logging.getLogger("ols.config")
 
 # Yalnız mock modda kullanılan geliştirme varsayılanları.
 MOCK_DEFAULTS = {
-    "TEACHER_CODE": "246810",
-    "PARENT_CODE": "135790",
-    "INVITE_CODE": "DENIZ2026",
-    "INVITE_CODE_2": "ELA2026",
     "SESSION_SECRET": "mock-only-session-secret-change-me",
     "APP_ORIGIN": "http://localhost:5173,http://localhost:4173,http://localhost:8000",
 }
@@ -26,10 +22,6 @@ MOCK_DEFAULTS = {
 LIVE_REQUIRED = [
     "GLIMMER_MODEL",
     "SPARK_MODEL",
-    "TEACHER_CODE",
-    "PARENT_CODE",
-    "INVITE_CODE",
-    "INVITE_CODE_2",
     "SESSION_SECRET",
     "APP_ORIGIN",
 ]
@@ -58,15 +50,16 @@ class Settings:
     spark_api_key: str
     glimmer_model: str
     spark_model: str
-    teacher_code: str
-    parent_code: str
-    invite_code: str
-    invite_code_2: str  # s_demo2 ("Ela")
     session_secret: str
     app_origins: tuple[str, ...]
     cookie_secure: bool
     sqlite_path: Path
     frontend_dist: Path | None
+    mail_mode: str = "console"  # console | resend
+    resend_api_key: str = ""
+    mail_from: str = ""
+    app_public_url: str = "http://localhost:5173"  # davet bağlantılarının kökü
+    demo_mode: bool = False  # true iken POST /auth/demo açık
     rate_limit_per_min: int = 20
     glimmer_timeout_s: float = 20.0  # Glimmer çağrısının toplam süre bütçesi
     spark_timeout_s: float = 12.0  # Spark çağrılarının toplam süre bütçesi
@@ -116,13 +109,25 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         if defaulted:
             log.warning("mock mode: using default values for %s", ", ".join(defaulted))
 
-    # Davet kodları büyük/küçük harf duyarsız eşlenir; iki öğrencinin kodu aynı olamaz.
-    if values["INVITE_CODE"].strip().upper() == values["INVITE_CODE_2"].strip().upper():
-        raise ConfigError("INVITE_CODE_2, INVITE_CODE ile aynı olamaz.")
-
     origins = tuple(o.strip().rstrip("/") for o in values["APP_ORIGIN"].split(",") if o.strip())
     if not origins:
         raise ConfigError("APP_ORIGIN en az bir origin içermeli.")
+
+    # Mail (v4): console (varsayılan; log + /test/outbox) ya da resend.
+    mail_mode = get("MAIL_MODE").lower() or "console"
+    if mail_mode not in ("console", "resend"):
+        raise ConfigError(f"MAIL_MODE 'console' veya 'resend' olmalı, gelen: {mail_mode!r}")
+    resend_key, mail_from = get("RESEND_API_KEY"), get("MAIL_FROM")
+    if mail_mode == "resend":
+        missing = [k for k, v in (("RESEND_API_KEY", resend_key), ("MAIL_FROM", mail_from)) if not v]
+        if missing:
+            raise ConfigError("MAIL_MODE=resend için şu ayarlar eksik: " + ", ".join(missing) + ".")
+        if mode == "mock":
+            # Mock modda dış ağ çağrısı yapılmaz.
+            log.warning("mock mode: MAIL_MODE=resend yok sayıldı, mailler console'a yazılır")
+            mail_mode = "console"
+    # Davet bağlantılarının kökü; verilmezse APP_ORIGIN listesinin ilki.
+    public_url = (get("APP_PUBLIC_URL") or origins[0]).rstrip("/")
 
     sqlite_path = Path(get("SQLITE_PATH") or (BACKEND_DIR / "data" / "onelittlestep.sqlite3"))
     if not sqlite_path.is_absolute():
@@ -142,15 +147,16 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         spark_api_key=spark_key,
         glimmer_model=values["GLIMMER_MODEL"] or "meta/muse-glimmer-30b",
         spark_model=values["SPARK_MODEL"] or "meta/muse-spark-1.3",
-        teacher_code=values["TEACHER_CODE"],
-        parent_code=values["PARENT_CODE"],
-        invite_code=values["INVITE_CODE"],
-        invite_code_2=values["INVITE_CODE_2"],
         session_secret=values["SESSION_SECRET"],
         app_origins=origins,
         cookie_secure=_bool(env.get("COOKIE_SECURE"), default=False),
         sqlite_path=sqlite_path,
         frontend_dist=frontend_dist,
+        mail_mode=mail_mode,
+        resend_api_key=resend_key,
+        mail_from=mail_from,
+        app_public_url=public_url,
+        demo_mode=_bool(env.get("DEMO_MODE"), default=False),
         rate_limit_per_min=int(rate) if rate else 20,
         reasoning_effort=get("REASONING_EFFORT") or "low",
     )

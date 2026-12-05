@@ -11,10 +11,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 
 from .api import router
+from .auth import router as auth_router
 from .catalog import get_catalog
 from .config import Settings, load_settings
 from .db import init_db
 from .errors import error_response, install_handlers
+from .mail import make_mailer
 from .security import RateLimiter
 
 log = logging.getLogger("ols.http")
@@ -34,18 +36,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             client = OpenRouterClient(settings)
         app.state.model_client = client
-        log.info("started mode=%s db=%s", settings.app_mode, settings.sqlite_path.name)
+        log.info("started mode=%s mail=%s demo=%s db=%s", settings.app_mode, settings.mail_mode,
+                 settings.demo_mode, settings.sqlite_path.name)
         try:
             yield
         finally:
             if client is not None:
                 client.close()
+            app.state.mailer.close()
 
-    app = FastAPI(title="OneLittleStep API", version="3.0.0", lifespan=lifespan, docs_url="/api/docs",
+    app = FastAPI(title="OneLittleStep API", version="4.0.0", lifespan=lifespan, docs_url="/api/docs",
                   openapi_url="/api/openapi.json", redoc_url=None)
     app.state.settings = settings
     app.state.catalog = catalog
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_min)
+    # v4 giriş hız sınırı: aynı adrese 15 dakikada 3 kod, aynı IP'den 15 dakikada 10 istek.
+    app.state.code_email_limiter = RateLimiter(3, 15 * 60)
+    app.state.auth_ip_limiter = RateLimiter(10, 15 * 60)
+    app.state.mailer = make_mailer(settings)
     app.state.model_client = None
     install_handlers(app)
 
@@ -79,13 +87,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.info("rid=%s stage=http method=%s path=%s status=%s duration_ms=%d error=%s",
                      rid, request.method, path, status, ms, err)
 
+    app.include_router(auth_router)
     app.include_router(router)
     _mount_spa(app, settings.frontend_dist)
     return app
 
 
 def _mount_spa(app: FastAPI, dist: Path | None) -> None:
-    """/api rotalarından sonra gelir. Dosya varsa onu, yoksa index.html döner (/kayit?davet=… dahil)."""
+    """/api rotalarından sonra gelir. Dosya varsa onu, yoksa index.html döner (/davet/… dahil)."""
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     async def api_not_found(rest: str):

@@ -9,22 +9,20 @@ from PIL import Image
 from app.config import load_settings
 from app.main import create_app
 
-TEACHER = "111111"
-PARENT = "222222"
-INVITE = "DENIZTEST"
-INVITE2 = "ELATEST"
 ORIGIN = "http://localhost:5173"
+ADMIN_EMAIL = "yonetici@demo.test"
+TEACHER_EMAIL = "elif@demo.test"
+PARENT_EMAIL = "ayse@demo.test"
+OTHER_ADMIN_EMAIL = "diger-yonetici@demo.test"
+OTHER_TEACHER_EMAIL = "diger@demo.test"
 
 
 def make_settings(tmp_path, **over):
     env = {
         "APP_MODE": "mock",
-        "TEACHER_CODE": TEACHER,
-        "PARENT_CODE": PARENT,
-        "INVITE_CODE": INVITE,
-        "INVITE_CODE_2": INVITE2,
         "SESSION_SECRET": "test-secret",
         "APP_ORIGIN": "http://localhost:5173,http://localhost:8000",
+        "APP_PUBLIC_URL": "http://localhost:5173",
         "COOKIE_SECURE": "false",
         "SQLITE_PATH": str(tmp_path / "test.sqlite3"),
         "RATE_LIMIT_PER_MIN": "1000",
@@ -49,6 +47,36 @@ def _client(app):
     return c
 
 
+def reset_auth_limits(app) -> None:
+    """Test kolaylığı: v4 giriş hız sınırlarını sıfırlar (çok sayıda giriş yapan testler için)."""
+    app.state.code_email_limiter.reset()
+    app.state.auth_ip_limiter.reset()
+
+
+def last_mail(app, to: str, kind: str | None = None) -> dict:
+    for m in app.state.mailer.outbox():  # yeniden eskiye
+        if m["to"] == to and (kind is None or m["kind"] == kind):
+            return m
+    raise AssertionError(f"{to} adresine mail yok")
+
+
+def login(app, client, email: str) -> dict:
+    """E-posta koduyla giriş (console mailer outbox'ından kod okunur)."""
+    reset_auth_limits(app)
+    r = client.post("/api/v1/auth/request-code", json={"email": email})
+    assert r.status_code == 202, r.text
+    code = last_mail(app, email.strip().lower(), "login_code")["code"]
+    r = client.post("/api/v1/auth/verify-code", json={"email": email, "code": code})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def logged_in(app, email: str):
+    c = _client(app)
+    login(app, c, email)
+    return c
+
+
 @pytest.fixture
 def anon(app):
     c = _client(app)
@@ -58,18 +86,21 @@ def anon(app):
 
 @pytest.fixture
 def parent(app):
-    c = _client(app)
-    r = c.post("/api/v1/session", json={"role": "parent", "access_code": PARENT})
-    assert r.status_code == 200, r.text
+    c = logged_in(app, PARENT_EMAIL)
     yield c
     c.__exit__(None, None, None)
 
 
 @pytest.fixture
 def teacher(app):
-    c = _client(app)
-    r = c.post("/api/v1/session", json={"role": "teacher", "access_code": TEACHER})
-    assert r.status_code == 200, r.text
+    c = logged_in(app, TEACHER_EMAIL)
+    yield c
+    c.__exit__(None, None, None)
+
+
+@pytest.fixture
+def admin(app):
+    c = logged_in(app, ADMIN_EMAIL)
     yield c
     c.__exit__(None, None, None)
 
