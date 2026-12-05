@@ -96,7 +96,7 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
-**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz. (4) Çok öğrenci: `Attempt` yanıtına `student_id` eklendi; ikinci demo öğrencisi `s_demo2` ("Ela") seed'e eklendi.
+**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz. (4) Çok öğrenci: `Attempt` yanıtına `student_id` eklendi; ikinci demo öğrencisi `s_demo2` ("Ela") seed'e eklendi. (5) Elektrik (L-1): yeni tehlike `h_electric` ("Elektrikli cihaz, fiş veya şarj adaptörü", `exclude`) ve sunucuda nesne adına bakan anahtar kelime ağı.
 
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
@@ -213,6 +213,11 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` listesi döner.
 
 **Sunucu kuralları** sırayla uygulanır. Model açıklaması ya da güven ifadesi bu kuralları değiştiremez.
+
+0. **Anahtar kelime ağı** (modelin tehlike işaretinden bağımsız): `name` Türkçe küçük harfe çevrilip kelimelere ayrılır. Bir kelime şu köklerden biriyle başlıyorsa nesneye ilgili tehlike eklenir, sonra kurallar normal işler:
+   - `pil`, `mıknatıs`, `boncuk` → sırayla `h_battery`, `h_magnet`, `h_bead` (reject). "bozuk para" geçiyorsa `h_coin`.
+   - `şarj`, `adaptör`, `fiş`, `priz`, `uzatma`, `elektrik`, `kablo` → `h_electric` (exclude).
+   Yanlış eşleşme (ör. "pilav") güvenli yönde kalır, kabul edilir.
 
 1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
 2. `group: exclude` tehlikesi olan (tek tek küçük nesneler için `h_small_part` dahil), `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
