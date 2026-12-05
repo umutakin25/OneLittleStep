@@ -283,7 +283,6 @@ def test_parent_sees_only_own_student(fresh, api_factory):
         ela.close()
 
 
-@pytest.mark.xfail(reason="B-1: c0dc4bf dokümanı backend PR #17'den sonra; yeniden davet henüz 409 EMAIL_IN_USE", strict=False)
 def test_removed_parent_email_can_be_reinvited(fresh, api_factory):
     """c0dc4bf: aktif öğrenci bağı kalmamış (çıkarılmış) velinin adresine yeni davet 201; kabulde aynı hesap
     yeni öğrenciye bağlanır, adı güncellenir. Aktif bağı olan velinin adresi hâlâ 409."""

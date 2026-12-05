@@ -129,27 +129,25 @@ def test_teacher_add_student_invite_and_remove_parent(teacher_page: Page, base):
     ui.login_api(t, base, "teacher")
     t.goto(base + "/ogretmen")
     ui.btn(t, "Öğrenci ekle").click()
-    t.get_by_role("textbox").last.fill("Mert")
+    t.get_by_label("Öğrencinin adı").fill("Mert")
     with t.expect_response(lambda r: r.url.endswith("/teacher/students") and r.request.method == "POST") as resp:
-        t.keyboard.press("Enter")
+        ui.btn(t, "^Ekle$").click()
     sid = resp.value.json()["id"]
     block = ui.student_block(t, sid)
     expect(block.get_by_role("heading", name="Mert")).to_be_visible()
 
     email = unique_email("mert-veli")
-    ui.btn(block, "Veli davet et").click()
-    block.locator('input[type="email"]').fill(email)
+    block.get_by_label("Veli davet et").fill(email)
     with t.expect_response(lambda r: r.url.endswith(f"/teacher/students/{sid}/invites")) as inv:
-        t.keyboard.press("Enter")
+        ui.btn(block, "^Davet et$").click()
     link = inv.value.json()["link"]
     expect(t.get_by_text("Davet maili gönderildi").first).to_be_visible()
     expect(t.get_by_text("Bağlantıyı paylaş").first).to_be_visible()
     expect(block.get_by_text(email)).to_be_visible()  # bekleyen davet
 
     # başka hesaptaki adres
-    ui.btn(block, "Veli davet et").click()
-    block.locator('input[type="email"]').fill(ui.DEMO_EMAILS["parent"])
-    t.keyboard.press("Enter")
+    block.get_by_label("Veli davet et").fill(ui.DEMO_EMAILS["parent"])
+    ui.btn(block, "^Davet et$").click()
     expect(t.get_by_text("Bu adres başka bir hesapta kullanılıyor").first).to_be_visible()
 
     # veli kabul eder → öğretmen "Çıkar"
@@ -159,8 +157,8 @@ def test_teacher_add_student_invite_and_remove_parent(teacher_page: Page, base):
     block = ui.student_block(t, sid)
     expect(block.get_by_text("Mert'in Babası")).to_be_visible()
     with t.expect_response(lambda r: "/parents/" in r.url and r.request.method == "DELETE") as rm:
-        ui.btn(block, "^Çıkar$").click()
-        ui.accept_confirm(t, "Çıkar")
+        block.get_by_role("button", name="Mert'in Babası adlı veliyi çıkar").click()
+        ui.accept_confirm(t, "^Çıkar$")
     assert rm.value.status == 204
     expect(block.get_by_text("Mert'in Babası")).to_have_count(0)
     assert pa.get("/parent/home").status_code == 401
@@ -178,10 +176,8 @@ def test_teacher_revokes_pending_invite(teacher_page: Page, base):
     ui.login_api(t, base, "teacher")
     t.goto(base + "/ogretmen")
     ela = ui.student_block(t, "s_demo2")
-    row = ela.locator("li, tr, div").filter(has_text=email).last
     with t.expect_response(lambda r: "/teacher/invites/" in r.url and r.request.method == "DELETE") as rv:
-        ui.btn(row, "^İptal$").click()
-        ui.accept_confirm(t, "İptal")
+        ela.get_by_role("button", name=f"{email} davetini iptal et").click()  # iptal onaysız (yalnız Çıkar/Erişimi kapat onaylı)
     assert rv.value.status == 204
     expect(ela.get_by_text(email)).to_have_count(0)
     assert Api(base).accept_invite(token_from_link(link), "X").status_code == 404
@@ -197,18 +193,17 @@ def test_admin_invite_teacher_and_close_access(parent_page: Page, base):
         expect(p.get_by_text(s, exact=True)).to_have_count(0)  # yöneticiye öğrenci verisi yok
 
     email = unique_email("ogr")
-    ui.btn(p, "Öğretmen davet et").click()
-    p.locator('input[type="email"]').fill(email)
+    p.get_by_label("Öğretmenin e-posta adresi").fill(email)
     with p.expect_response(lambda r: r.url.endswith("/admin/invites") and r.request.method == "POST") as inv:
-        p.keyboard.press("Enter")
+        ui.btn(p, "^Davet et$").click()
     expect(p.get_by_text("Davet maili gönderildi").first).to_be_visible()
     nt = Api(base)
     ok(nt.accept_invite(token_from_link(inv.value.json()["link"]), "Kapanacak Öğretmen"), 201)
     p.reload()
-    row = p.locator("li, tr, article, div").filter(has_text="Kapanacak Öğretmen").last
     with p.expect_response(lambda r: "/admin/teachers/" in r.url and r.request.method == "DELETE") as rm:
-        ui.btn(row, "Erişimi kapat").click()
-        ui.accept_confirm(p, "Erişimi kapat")
+        p.get_by_role("button", name="Kapanacak Öğretmen için erişimi kapat").click()
+        expect(p.get_by_text("artık giriş yapamayacak", exact=False)).to_be_visible()
+        ui.accept_confirm(p, "^Erişimi kapat$")
     assert rm.value.status == 204
     assert nt.get("/teacher/dashboard").status_code == 401
     nt.close()

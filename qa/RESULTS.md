@@ -2,6 +2,22 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 9 · v4 tam (backend + frontend), main @ `7b9b565`: `qa/v4` (2026-12-05)
+
+`qa/v4` dalına `origin/main` @ `7b9b565c730329c25997fc3d8ec58af5ab69b8ca` birleştirildi: frontend v4 PR #19 (`d09e41f`…`34bcc40`: e-postalı giriş, davet sayfası, 13 Öğrencilerim, 14 Yönetim) ve backend `03db45f` (`AUTH_IP_LIMIT`, çıkarılan velinin yeniden daveti).
+
+| Adım | Sonuç |
+|---|---|
+| `npm run build` / `npm test` | geçti / 86 geçti |
+| `pytest` (backend birim) | 272 geçti |
+| `pytest -q` (qa: api + e2e) | **234 geçti, 0 kaldı, 1 xfail (S-1)** |
+| `e2e/test_v4_auth_ui.py` 3 kez üst üste | 14/14, 14/14, 14/14 |
+
+- **B-1 kapandı:** çıkarılan velinin adresine yeniden davet 201, kabulde aynı hesap (aynı ID) Deniz'e bağlandı, ad güncellendi; eski oturum 401 kaldı. xfail kaldırıldı.
+- **v4 arayüzü (mock, 390 px):** üç rolün mail koduyla girişi (kod outbox'tan) ve doğru sayfaya yönlenme; yanlış kodda "Kod hatalı ya da süresi dolmuş", "E-postayı değiştir"; kayıtsız adreste aynı mesaj; e-posta alanı `type=email`, `autocomplete=email`, kod alanı `inputmode=numeric`; "Demo hesapları" `DEMO_MODE=true` iken görünür ve öğretmene giriş yapar, `false` iken yok; `/davet/{token}` veli ("Elif Hanım sizi Ela için davet etti" → kabul → `/tanisma` → ön tanıma → `/ebeveyn`, aynı bağlantı ikinci kez "geçersiz"), öğretmen (→ `/ogretmen`), geçersiz token ("Girişe dön"); öğretmen "Öğrenci ekle" → yeni blok, "Veli davet et" → "Davet maili gönderildi" + "Bağlantıyı paylaş" + bekleyen davet, mevcut adres "Bu adres başka bir hesapta kullanılıyor", "Çıkar" onay penceresiyle → velinin oturumu 401, "İptal" (onaysız) → davet geçersiz; yönetici "Öğretmen davet et" → kabul → "Erişimi kapat" onay penceresi ("… artık giriş yapamayacak") → öğretmenin oturumu 401; yönetici sayfasında öğrenci adı yok. Hepsi geçti.
+- Önceki UI girişli akış testleri (düğme yolu, sesli not yolu, öğretmen blokları, veliye not) v4 mail girişiyle geçti.
+- **Q-3 · QA (düzeltildi):** ilk koşuda 4 v4 UI testi seçici farkından kaldı (uygulama hatası değil): davet formları her zaman açık (`label`: "Veli davet et", "Öğretmenin e-posta adresi", düğme "Davet et"), satır düğmelerinin erişilebilir adları açıklayıcı ("… adlı veliyi çıkar", "… davetini iptal et", "… için erişimi kapat"), "İptal" onaysız; kodun outbox'a düşmesi beklenmiyordu. Seçiciler frontend'e göre güncellendi.
+
 ## Koşu 8 · Sözleşme v4 (e-postalı giriş, davetler), main @ `c0dc4bf`: `qa/v4` (2026-12-05)
 
 `qa/v4` dalına `origin/main` @ `c0dc4bf900336cd2b8fe995f9da864a5f463e328` birleştirildi (backend v4 PR #17 `1155b38`). **Frontend v4 henüz yok** (main'deki frontend v3.1 giriş ekranıyla derlendi).

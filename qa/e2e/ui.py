@@ -31,11 +31,17 @@ DEMO_EMAILS = {"admin": "yonetici@demo.test", "teacher": "elif@demo.test", "pare
 HOME = {"admin": "/yonetim", "teacher": "/ogretmen", "parent": "/ebeveyn"}
 
 
-def outbox_code(page: Page, base: str, email: str) -> str:
-    mails = page.context.request.get(base + API + "/test/outbox").json()["mails"]
-    codes = [m for m in mails if m["to"] == email and m.get("code")]
-    assert codes, f"outbox'ta {email} için kod yok"
-    return max(codes, key=lambda m: m["created_at"])["code"]
+def outbox_code(page: Page, base: str, email: str, timeout_s: float = 5.0) -> str:
+    """Kod maili outbox'a düşene kadar kısa süre bekler (istek arayüzden asenkron gider)."""
+    import time
+    deadline = time.time() + timeout_s
+    while True:
+        mails = page.context.request.get(base + API + "/test/outbox").json()["mails"]
+        codes = [m for m in mails if m["to"] == email and m.get("code")]
+        if codes:
+            return max(codes, key=lambda m: m["created_at"])["code"]
+        assert time.time() < deadline, f"outbox'ta {email} için kod yok"
+        page.wait_for_timeout(100)
 
 
 def login_email_ui(page: Page, base: str, email: str, home: str) -> None:
@@ -66,13 +72,10 @@ def login_api(page: Page, base: str, role: str) -> None:
 
 
 def accept_confirm(page: Page, name: str) -> None:
-    """Onay penceresi: window.confirm ya da <dialog> içindeki düğme."""
-    page.once("dialog", lambda d: d.accept())
-    dlg = page.get_by_role("dialog")
-    try:
-        dlg.get_by_role("button", name=re.compile(name, re.I)).click(timeout=2000)
-    except Exception:
-        pass
+    """Onay penceresi (ConfirmDialog, <dialog>): içindeki onay düğmesine bas."""
+    dlg = page.locator("dialog[open]")
+    expect(dlg).to_be_visible()
+    dlg.get_by_role("button", name=re.compile(name, re.I)).click()
 
 
 # ---------------------------------------------------------------- ön tanıma
