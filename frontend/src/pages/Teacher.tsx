@@ -1,20 +1,16 @@
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import QRCode from 'qrcode';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import type { Attempt, Note, Student, TeacherDashboard } from '../api/types';
 import { LogoMark } from '../components/Brand';
 import { WeekReportCard } from '../components/Report';
 import { Button, ErrorText, LinkButton, Loading, Pill } from '../components/ui';
-import { APP_DISPLAY_NAME } from '../config';
 import { useSubmit } from '../lib/hooks';
 import { formatDateTime, OBSERVATION_LABEL } from '../lib/labels';
 import { attemptsForStudent } from '../lib/teacher';
 import { useFlow } from '../state/flow';
 import { useSession } from '../state/session';
-
-const inviteUrl = (code: string) => `${window.location.origin}/kayit?davet=${encodeURIComponent(code)}`;
 
 const TEACHER_OUTCOME: Record<Attempt['outcome'], string> = {
   independent: 'Tamamen kendi yaptı',
@@ -22,74 +18,6 @@ const TEACHER_OUTCOME: Record<Attempt['outcome'], string> = {
   not_done: 'Yapamadı',
   unclear: 'İncelenmedi',
 };
-
-function InviteDialog({ student, onClose }: { student: Student; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [qr, setQr] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const url = inviteUrl(student.invite_code);
-
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-    QRCode.toDataURL(url, { width: 260, margin: 1, color: { dark: '#1E2B3A', light: '#FFFFFF' } })
-      .then(setQr)
-      .catch(() => setQr(null));
-  }, [url]);
-
-  const copy = async (text: string, done: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatus(done);
-    } catch {
-      setStatus('Kopyalanamadı. Metni seçip elle kopyalayın.');
-    }
-  };
-
-  const share = async () => {
-    const data = {
-      title: APP_DISPLAY_NAME,
-      text: `${student.label} için ${APP_DISPLAY_NAME} kayıt bağlantısı:`,
-      url,
-    };
-    if (navigator.share) {
-      try {
-        await navigator.share(data);
-        setStatus('Paylaşım açıldı.');
-        return;
-      } catch (e) {
-        if ((e as DOMException)?.name === 'AbortError') return;
-      }
-    }
-    await copy(url, 'Bağlantı panoya kopyalandı.');
-  };
-
-  return (
-    <dialog ref={ref} className="dialog" aria-labelledby="invite-title" onClose={onClose} onCancel={onClose}>
-      <h2 id="invite-title">{student.label} · Davet</h2>
-      <p className="muted small">Veli merkezdeyse QR kodu telefonuyla okutsun. Uzaktaysa bağlantıyı paylaşın.</p>
-      <div className="qr-box">
-        {qr ? <img src={qr} width={260} height={260} alt={`Kayıt QR kodu: ${url}`} /> : <Loading label="QR hazırlanıyor…" />}
-      </div>
-      <Button onClick={() => void share()}>Bağlantıyı paylaş</Button>
-      <div className="invite-code-row">
-        <span>
-          Davet kodu: <strong>{student.invite_code}</strong>
-        </span>
-        <LinkButton onClick={() => void copy(student.invite_code, 'Davet kodu kopyalandı.')}>Kopyala</LinkButton>
-      </div>
-      <p className="url-line">{url}</p>
-      <p className="status-line" role="status" aria-live="polite">
-        {status}
-      </p>
-      <form method="dialog">
-        <button type="submit" className="link-btn">
-          Kapat
-        </button>
-      </form>
-    </dialog>
-  );
-}
 
 function NoteForm({ student, lastNote, onSent }: { student: Student; lastNote: Note | undefined; onSent: () => void }) {
   const [text, setText] = useState('');
@@ -210,13 +138,11 @@ function StudentBlock({
   student,
   attempts,
   notes,
-  onInvite,
   onChanged,
 }: {
   student: Student;
   attempts: Attempt[];
   notes: Note[];
-  onInvite: () => void;
   onChanged: () => void;
 }) {
   const lastNote = notes
@@ -230,9 +156,6 @@ function StudentBlock({
           <h2 id={`st-${student.id}`}>{student.label}</h2>
           <p className="muted small">{last ? `Son etkinlik: ${formatDateTime(last)}` : 'Henüz etkinlik yok'}</p>
         </div>
-        <Button variant="secondary" className="btn-small" onClick={onInvite}>
-          Davet
-        </Button>
       </header>
 
       <div className="student-grid">
@@ -269,7 +192,6 @@ export default function TeacherPage() {
   const { clearAll } = useFlow();
   const [data, setData] = useState<TeacherDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [invite, setInvite] = useState<Student | null>(null);
   const logout = useSubmit();
 
   const load = useCallback(() => {
@@ -343,12 +265,10 @@ export default function TeacherPage() {
               student={s}
               attempts={attemptsForStudent(data.attempts, s.id)}
               notes={data.notes}
-              onInvite={() => setInvite(s)}
               onChanged={load}
             />
           ))}
       </main>
-      {invite && <InviteDialog student={invite} onClose={() => setInvite(null)} />}
     </div>
   );
 }

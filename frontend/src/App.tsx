@@ -6,9 +6,10 @@ import type { Role } from './api/types';
 import { Button, Loading } from './components/ui';
 import { useOnline } from './lib/hooks';
 import { FlowProvider, useFlow } from './state/flow';
-import { SessionProvider, useSession } from './state/session';
+import { homePath, SessionProvider, useSession } from './state/session';
 import LoginPage from './pages/Login';
-import RegisterPage from './pages/Register';
+import InvitePage from './pages/Invite';
+import AdminPage from './pages/Admin';
 import OnboardingPage from './pages/Onboarding';
 import OnboardingSummaryPage from './pages/OnboardingSummary';
 import ParentHomePage from './pages/ParentHome';
@@ -58,16 +59,21 @@ function ApiEventBridge() {
   return null;
 }
 
-/** Korumalı sayfa: sayfa yenilendiğinde rolü sunucudan, role ait GET isteğiyle denetler. */
+/**
+ * Korumalı sayfa. Açılışta rol GET /session ile öğrenilir; veli için ön tanıma durumu
+ * ve GET /session ulaşılamadığında rol, role ait GET isteğiyle denetlenir.
+ */
 function RequireRole({ role, allowIncomplete, children }: { role: Role; allowIncomplete?: boolean; children: ReactNode }) {
   const session = useSession();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const ok = session.verified === role;
+  const otherRole = session.ready && session.serverRole !== null && session.serverRole !== role ? session.serverRole : null;
+  const anonymous = session.ready && session.verified === null && session.role === null;
 
   useEffect(() => {
-    if (ok) return;
+    if (ok || otherRole || anonymous || !session.ready) return;
     let alive = true;
     setError(null);
     (async () => {
@@ -77,10 +83,14 @@ function RequireRole({ role, allowIncomplete, children }: { role: Role; allowInc
           if (!alive) return;
           session.markVerified('parent');
           if (!home.onboarding_completed && !allowIncomplete) navigate('/tanisma', { replace: true });
-        } else {
+        } else if (role === 'teacher') {
           await api.teacherDashboard();
           if (!alive) return;
           session.markVerified('teacher');
+        } else {
+          await api.adminTeachers();
+          if (!alive) return;
+          session.markVerified('admin');
         }
       } catch (e) {
         if (!alive) return;
@@ -92,8 +102,10 @@ function RequireRole({ role, allowIncomplete, children }: { role: Role; allowInc
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ok, role, attempt]);
+  }, [ok, otherRole, anonymous, session.ready, role, attempt]);
 
+  if (otherRole) return <Navigate to={homePath(otherRole)} replace />;
+  if (anonymous) return <Navigate to="/giris" replace />;
   if (ok) return <>{children}</>;
   if (error)
     return (
@@ -110,10 +122,14 @@ function RequireRole({ role, allowIncomplete, children }: { role: Role; allowInc
 }
 
 function RootRedirect() {
-  const { role } = useSession();
-  if (role === 'teacher') return <Navigate to="/ogretmen" replace />;
-  if (role === 'parent') return <Navigate to="/ebeveyn" replace />;
-  return <Navigate to="/giris" replace />;
+  const { role, ready } = useSession();
+  if (!ready)
+    return (
+      <main className="page center-page">
+        <Loading />
+      </main>
+    );
+  return <Navigate to={role ? homePath(role) : '/giris'} replace />;
 }
 
 function ScrollToTop() {
@@ -141,7 +157,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<RootRedirect />} />
             <Route path="/giris" element={<LoginPage />} />
-            <Route path="/kayit" element={<RegisterPage />} />
+            <Route path="/davet/:token" element={<InvitePage />} />
             <Route path="/tanisma" element={parent(<OnboardingPage />, true)} />
             <Route path="/tanisma/ozet" element={parent(<OnboardingSummaryPage />, true)} />
             <Route path="/ebeveyn" element={parent(<ParentHomePage />)} />
@@ -158,6 +174,14 @@ export default function App() {
               element={
                 <RequireRole role="teacher">
                   <TeacherPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/yonetim"
+              element={
+                <RequireRole role="admin">
+                  <AdminPage />
                 </RequireRole>
               }
             />

@@ -167,6 +167,35 @@ ol {
 .auth-header {
   margin-bottom: 12px;
 }
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.demo-accounts {
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid var(--track, #e3eaf2);
+  text-align: center;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+.demo-accounts h2 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin: 0 0 2px;
+  color: var(--text-2);
+}
+.demo-links {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.demo-links .link-btn {
+  color: var(--text-2);
+  font-weight: 600;
+}
 
 /* ---------------------------------------------------------------- düğmeler */
 
