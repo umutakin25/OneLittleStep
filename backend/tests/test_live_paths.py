@@ -191,7 +191,7 @@ def test_parse_json_content():
 def test_key_resolution():
     from app.config import load_settings
     base = {"APP_MODE": "live", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s", "TEACHER_CODE": "1", "PARENT_CODE": "2",
-            "INVITE_CODE": "I", "SESSION_SECRET": "x", "APP_ORIGIN": "http://a"}
+            "INVITE_CODE": "I", "INVITE_CODE_2": "I2", "SESSION_SECRET": "x", "APP_ORIGIN": "http://a"}
     s = load_settings(dict(base, OPENROUTER_API_KEY="shared"))
     assert (s.glimmer_api_key, s.spark_api_key) == ("shared", "shared")
     s = load_settings(dict(base, OPENROUTER_API_KEY="shared", SPARK_API_KEY="sp"))
