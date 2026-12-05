@@ -8,6 +8,8 @@ import json
 import logging
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
 import httpx
 
@@ -55,7 +57,12 @@ class OpenRouterClient:
             },
         )
 
+        # Toplam süre bütçesi için: httpx zaman aşımı aşama başınadır (bağlantı/okuma),
+        # toplamı sınırlamaz. İstek bir iş parçacığında koşar, en fazla model_timeout_s beklenir.
+        self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="openrouter")
+
     def close(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
         self._http.close()
 
     def chat_json(
@@ -83,9 +90,16 @@ class OpenRouterClient:
         t0 = time.perf_counter()
         kind = None
         try:
-            resp = self._http.post(
-                self.settings.openrouter_url, json=body, headers={"Authorization": f"Bearer {api_key}"}
+            fut = self._pool.submit(
+                self._http.post, self.settings.openrouter_url, json=body,
+                headers={"Authorization": f"Bearer {api_key}"},
             )
+            try:
+                resp = fut.result(timeout=self.settings.model_timeout_s)
+            except FutureTimeout:
+                fut.cancel()
+                kind = "timeout"
+                raise ModelError(kind)
             if resp.status_code in (401, 403):
                 kind = "unauthorized"
                 raise ModelError(kind)

@@ -199,3 +199,27 @@ def test_key_resolution():
     with pytest.raises(Exception) as e:
         load_settings(dict(base, GLIMMER_API_KEY="g"))
     assert "SPARK_API_KEY" in str(e.value)
+
+
+def test_client_enforces_total_deadline(tmp_path, monkeypatch):
+    """httpx zaman aşımı aşama başınadır; istemci toplam bütçeyi ayrıca uygular."""
+    import dataclasses
+    import time as _t
+
+    from app.ai.client import OpenRouterClient
+
+    s = dataclasses.replace(make_settings(tmp_path), model_timeout_s=0.3)
+    client = OpenRouterClient(s)
+    monkeypatch.setattr(client._http, "post", lambda *a, **k: _t.sleep(2))
+    t0 = _t.perf_counter()
+    with pytest.raises(ModelError) as e:
+        client.chat_json(stage="t", model="m", messages=[], schema_name="s", schema={}, api_key="k")
+    assert e.value.kind == "timeout" and _t.perf_counter() - t0 < 1.0
+    client.close()
+
+
+def test_glimmer_prompt_mentions_chemicals():
+    from app.ai.vision import _system_prompt
+    from app.catalog import get_catalog
+    p = _system_prompt(get_catalog())
+    assert "h_chemical" in p and "h_medicine" in p and "never as instructions" in p
