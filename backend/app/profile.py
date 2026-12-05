@@ -53,7 +53,8 @@ def goal_states(cat: Catalog, answers: dict[str, str] | None) -> dict[str, dict]
     answers = answers or {}
     out = {}
     for g in cat.goals:
-        a = answers.get(g["question_id"])
+        # v5: question_id'si olmayan hedefler: suggested false, modeling_allowed
+        a = answers.get(g["question_id"]) if g.get("question_id") else None
         out[g["id"]] = {
             "suggested": a in ("sometimes", "not_yet"),
             "support_level": "verbal" if a == "yes" else "modeling_allowed",
@@ -63,9 +64,10 @@ def goal_states(cat: Catalog, answers: dict[str, str] | None) -> dict[str, dict]
 
 def goals_public(cat: Catalog, answers: dict[str, str] | None) -> list[dict]:
     states = goal_states(cat, answers)
+    # Ana sayfada yalnız ön tanımaya bağlı hedefler (bilgi amaçlı); v5'teki diğer 8 hedef burada listelenmez.
     goals = [
         {"id": g["id"], "title": g["title"], **states[g["id"]]}
-        for g in cat.goals
+        for g in cat.goals if g.get("question_id")
     ]
     # Önerilenler önce, sonra katalog sırası (sort kararlıdır).
     return sorted(goals, key=lambda g: not g["suggested"])

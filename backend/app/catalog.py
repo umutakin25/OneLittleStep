@@ -47,15 +47,36 @@ class Catalog:
     consent_text: str
     questions: list[dict]
     questions_by_id: dict[str, dict]
+    # v5
+    approach_labels: dict[str, str]
+    templates: list[dict]
+    templates_by_id: dict[str, dict]
+    safety: dict
 
     def material_public(self, mid: str, mats: dict | None = None) -> dict:
-        return {"id": mid, "label": (mats or self.materials)[mid]["label"]}
+        m = (mats or self.materials)[mid]
+        return {"id": mid, "label": m["label"], "color": m.get("color")}
 
-    def lookup(self, dynamic: dict | None = None) -> dict:
-        """Katalog + bir analizin dinamik (d_) malzemeleri."""
-        if not dynamic:
+    def lookup(self, dynamic: dict | None = None, colors: dict | None = None) -> dict:
+        """Katalog + bir analizin dinamik (d_) malzemeleri; colors: aday rengi (Glimmer, v5.1)."""
+        if not dynamic and not colors:
             return self.materials
-        return {**self.materials, **dynamic}
+        out = {**self.materials, **(dynamic or {})}
+        for mid, color in (colors or {}).items():
+            if mid in out and color:
+                out[mid] = {**out[mid], "color": color}
+        return out
+
+    def goal_question_ids(self) -> list[str]:
+        return [g["id"] for g in self.goals if g.get("question_id")]
+
+    def approach_of(self, method_id: str) -> str | None:
+        """Plan/deneme yönteminin yaklaşımı: gen_X → X, tpl_ → kalıp, meth_ → katalog."""
+        if method_id.startswith("gen_"):
+            ap = method_id[4:]
+            return ap if ap in self.approach_labels else None
+        src = self.templates_by_id.get(method_id) or self.methods_by_id.get(method_id)
+        return src.get("approach") if src else None
 
     def hazard_public(self, hid: str) -> dict:
         return {"id": hid, "label": self.hazards[hid]["label"]}
@@ -77,9 +98,13 @@ def load_catalog(base: Path = CONTENT_DIR) -> Catalog:
     haz = _read("hazards.v1.json", base)
     meth = _read("methods.v1.json", base)
     onb = _read("onboarding.v1.json", base)
+    goals_v2 = _read("goals.v2.json", base)
+    tpl = _read("fallback_templates.v1.json", base)
+    safety = _read("safety_terms.v1.json", base)
     materials = {m["id"]: m for m in mat["materials"]}
     methods = meth["methods"]
-    goals = meth["goals"]
+    goals = goals_v2["goals"]  # v5: 10 hedef; eski ikisi aynı ID ve question_id ile
+    templates = tpl["templates"]
     questions = onb["questions"]
     return Catalog(
         materials=materials,
@@ -97,6 +122,10 @@ def load_catalog(base: Path = CONTENT_DIR) -> Catalog:
         consent_text=onb["consent_text"],
         questions=questions,
         questions_by_id={q["id"]: q for q in questions},
+        approach_labels=meth["approach_labels"],
+        templates=templates,
+        templates_by_id={t["id"]: t for t in templates},
+        safety=safety,
     )
 
 

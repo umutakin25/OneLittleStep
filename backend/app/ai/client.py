@@ -81,9 +81,11 @@ class OpenRouterClient:
         schema: dict,
         api_key: str,
         request_id: str = "-",
+        budget: float | None = None,
+        temperature: float = 0,
     ) -> dict:
-        """Tek çağrı, aşamanın toplam bütçesiyle, otomatik retry yok. JSON nesnesi döner."""
-        budget = self.budget_for(stage)
+        """Tek çağrı, aşamanın toplam bütçesiyle (budget verilirse ondan küçük olanı), otomatik retry yok."""
+        budget = self.budget_for(stage) if budget is None else min(budget, self.budget_for(stage))
         body = {
             "model": model,
             "messages": messages,
@@ -92,7 +94,7 @@ class OpenRouterClient:
                 "json_schema": {"name": schema_name, "strict": True, "schema": schema},
             },
             "reasoning": {"effort": self.settings.reasoning_effort, "exclude": True},
-            "temperature": 0,
+            "temperature": temperature,
         }
         t0 = time.perf_counter()
         kind = None

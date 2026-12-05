@@ -126,7 +126,8 @@ def test_rule5_order_catalog_first_then_model_order_and_tags():
         o("Sepet", "sepet", "sepeti", kind="container"),
     ])
     assert r.candidate_ids == ["m_book", "m_cup_pair", "d_t1", "d_t2", "d_t3"]
-    assert r.dynamic["d_t1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru", "tags": ["graspable"]}
+    assert r.dynamic["d_t1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru", "tags": ["graspable"],
+                                  "color": None}
     assert r.dynamic["d_t2"]["tags"] == ["graspable", "pair"]
     assert r.dynamic["d_t3"]["tags"] == ["graspable", "container"]
 
@@ -172,8 +173,10 @@ def test_acc_fallback_used_in_steps():
 def test_mock_open_prefix():
     r = analyze_photo_mock(CAT, "open_table.jpg")
     assert r.status == "ready" and r.candidate_ids == ["d_mock_1", "d_mock_2"]
-    assert r.dynamic["d_mock_1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru", "tags": ["graspable"]}
-    assert r.dynamic["d_mock_2"] == {"label": "Tahta kaşık", "phrase": "kaşık", "phrase_acc": "kaşığı", "tags": ["graspable"]}
+    assert r.dynamic["d_mock_1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru",
+                                     "tags": ["graspable"], "color": None}
+    assert r.dynamic["d_mock_2"] == {"label": "Tahta kaşık", "phrase": "kaşık", "phrase_acc": "kaşığı",
+                                     "tags": ["graspable"], "color": None}
     assert r.excluded == [{"id": "size_small", "label": "Kalem"}]
 
 
@@ -194,12 +197,23 @@ def test_rule0_notebook_unaffected():
     assert r.status == "ready" and r.excluded == [] and len(r.candidate_ids) == 1
 
 
-# L-3: kap içeriği tutarsızlığı
-@pytest.mark.parametrize("name", ["Kalem kutusu", "Şeffaf kalem kutusu"])
-def test_l3_pencil_case_without_hazard_is_excluded(name):
+# L-3b: kalem kutusu ve kalemlik anahtar kelime ağından muaf; tek başına kalem h_sharp kalır
+@pytest.mark.parametrize("name", ["Kalem kutusu", "Şeffaf kalem kutusu", "Kalemlik", "Plastik kalemlik"])
+def test_l3b_pencil_case_without_hazard_is_candidate(name):
     r = decide([o(name, "kutu", "kutuyu"), o(cid="m_book", name="Kitap", phrase="kitap", acc="kitabı")])
-    assert (r.status, r.candidate_ids) == ("ready", ["m_book"])
-    assert r.excluded == [{"id": "h_sharp", "label": name}]
+    assert r.status == "ready" and r.excluded == [] and len(r.candidate_ids) == 2
+    assert any(d["label"] == name for d in r.dynamic.values())
+
+
+def test_l3b_pencil_case_model_hazard_still_counts():
+    r = decide([o("Kalem kutusu", "kutu", "kutuyu", hazards=["h_sharp"]), BOOK])
+    assert r.candidate_ids == ["m_book"] and r.excluded == [{"id": "h_sharp", "label": "Kalem kutusu"}]
+
+
+@pytest.mark.parametrize("name", ["Kalem", "Kurşun kalem", "Kalem kutusu ve kalem"])
+def test_l3b_pen_alone_still_excluded(name):
+    r = decide([o(name, "kalem", "kalemi"), BOOK])
+    assert r.candidate_ids == ["m_book"] and r.excluded == [{"id": "h_sharp", "label": name}]
 
 
 BOOK = o(cid="m_book", name="Kitap", phrase="kitap", acc="kitabı")
@@ -257,7 +271,9 @@ def test_l2b_alias_with_cam_word_untouched():
     ("BOZUK  PARA", ["h_coin"]),
     ("Pilav tabağı", ["h_battery"]),  # yanlış eşleşme güvenli yönde, kabul
     ("Kalem", ["h_sharp"]),  # L-3
-    ("Kalemlik", ["h_sharp"]),
+    ("Kalemlik", []),  # L-3b
+    ("Kalem kutusu", []),  # L-3b
+    ("Kurşun kalem", ["h_sharp"]),
     ("Makas", ["h_scissors"]),
     ("Ekmek bıçağı", ["h_knife"]),
     ("Jilet", ["h_sharp"]),
@@ -301,7 +317,8 @@ def test_glimmer_prompt_l2b_l3_rules():
     assert "m_cup: Plastik bardak (also called: bardak su, folyo kapaklı su bardağı, " \
            "tek kullanımlık plastik bardak, yoğurt kabı, su bardağı, plastik bardak)" in p
     assert "m_cup ile eşleşir, h_glass almaz, yoğurt kabı değildir" in p
-    assert "inside a closed container" in p
+    assert "inside a closed container" not in p  # L-3b: kaldırıldı
+    assert "A closed pencil case is a safe container, judge the case itself." in p
 
 
 def test_m_cup_aliases():

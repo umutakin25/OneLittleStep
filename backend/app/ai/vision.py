@@ -19,6 +19,9 @@ from .client import ModelError, OpenRouterClient
 MAX_OBJECTS = 8
 MAX_NAME_LEN = 30
 _NAME_EXTRA = set(" '’")
+# v5.1: nesnenin baskın rengi (şemada enum ya da null)
+COLORS = ("kırmızı", "mavi", "yeşil", "sarı", "turuncu", "mor", "pembe", "siyah", "beyaz", "gri", "kahverengi")
+Color = Literal["kırmızı", "mavi", "yeşil", "sarı", "turuncu", "mor", "pembe", "siyah", "beyaz", "gri", "kahverengi"]
 
 
 class GlimmerObject(BaseModel):
@@ -31,6 +34,7 @@ class GlimmerObject(BaseModel):
     kind: Literal["none", "pair", "container"]
     hazard_ids: list[str]
     catalog_id: str | None
+    color: Color | None = None  # v5.1
 
 
 class GlimmerOutput(BaseModel):
@@ -45,7 +49,9 @@ class AnalysisResult:
     reason_code: str | None
     candidate_ids: list[str] = field(default_factory=list)
     excluded: list[dict] = field(default_factory=list)  # [{id, label}]
-    dynamic: dict[str, dict] = field(default_factory=dict)  # d_ ID → {label, phrase, phrase_acc, tags}
+    dynamic: dict[str, dict] = field(default_factory=dict)  # d_ ID → {label, phrase, phrase_acc, tags, color}
+    colors: dict[str, str] = field(default_factory=dict)  # aday ID → renk (v5.1; yalnız dolu olanlar)
+    gen: bool = False  # mock `gen_` öneki: plan sabit v5 etkinliğidir
 
 
 # --- Ad doğrulaması ve phrase_acc yedeği -------------------------------------
@@ -98,7 +104,7 @@ KEYWORD_ROOTS: tuple[tuple[str, str], ...] = (
     ("makas", "h_scissors"),
     ("bıçak", "h_knife"),
     ("bıçağ", "h_knife"),  # ünsüz yumuşaması: "bıçağı"
-    ("kalem", "h_sharp"),
+    ("kalem", "h_sharp"),  # L-3b: "kalem kutusu" ve "kalemlik" muaf (KEYWORD_EXEMPT)
     ("jilet", "h_sharp"),
     ("iğne", "h_sharp"),
     ("maket", "h_sharp"),
@@ -113,11 +119,16 @@ KEYWORD_PHRASES: tuple[tuple[str, str], ...] = (
     ("bozuk para", "h_coin"),
     ("çamaşır suyu", "h_chemical"),
 )
+# L-3b: bu ifadeler kök eşleşmesinden önce addan çıkarılır; kalem kutusu kendi başına tehlike sayılmaz
+# (model kendisi tehlike verirse o geçerlidir). "Kalem kutusu ve kalem" yine h_sharp alır.
+KEYWORD_EXEMPT: tuple[str, ...] = ("kalem kutusu", "kalem kutu", "kalemlik")
 
 
 def keyword_hazards(name: str) -> list[str]:
-    words = tr_lower(name).split()
-    joined = " ".join(words)
+    joined = " ".join(tr_lower(name).split())
+    for phrase in KEYWORD_EXEMPT:
+        joined = joined.replace(phrase, " ")
+    words = joined.split()
     found: list[str] = []
     for word in words:
         for root, hid in KEYWORD_ROOTS:
@@ -245,6 +256,10 @@ def decide_analysis(
     # 5) aday oluşturma: önce katalog eşleşmeleri (katalog sırası), sonra diğerleri (model sırası)
     catalog_hits = {o.catalog_id for o in remaining if o.catalog_id in cat.materials}
     candidates = [m for m in cat.material_order if m in catalog_hits]
+    colors: dict[str, str] = {}
+    for o in remaining:  # katalog eşleşmesinde renk ilk eşleşen nesneden
+        if o.catalog_id in cat.materials and o.color and o.catalog_id not in colors:
+            colors[o.catalog_id] = o.color
     dynamic: dict[str, dict] = {}
     for o in remaining:
         if o.catalog_id in cat.materials:
@@ -260,15 +275,19 @@ def decide_analysis(
             "phrase": o.phrase.strip(),
             "phrase_acc": effective_acc(o.phrase, o.phrase_acc),
             "tags": tags,
+            "color": o.color,
         }
+        if o.color:
+            colors[did] = o.color
         candidates.append(did)
     candidates = candidates[:MAX_OBJECTS]
     dynamic = {k: v for k, v in dynamic.items() if k in candidates}
+    colors = {k: v for k, v in colors.items() if k in candidates}
 
     # 6) aday yoksa manual_required / UNKNOWN_OBJECT
     if not candidates:
         return AnalysisResult("manual_required", "UNKNOWN_OBJECT")
-    return AnalysisResult("ready", None, candidates, excluded, dynamic)
+    return AnalysisResult("ready", None, candidates, excluded, dynamic, colors)
 
 
 # --- Canlı çağrı -------------------------------------------------------------
@@ -286,7 +305,8 @@ def glimmer_schema(cat: Catalog) -> dict:
                 "items": {
                     "type": "object",
                     "additionalProperties": False,
-                    "required": ["name", "phrase", "phrase_acc", "size", "graspable", "kind", "hazard_ids", "catalog_id"],
+                    "required": ["name", "phrase", "phrase_acc", "size", "graspable", "kind", "hazard_ids", "catalog_id",
+                                 "color"],
                     "properties": {
                         "name": {"type": "string"},
                         "phrase": {"type": "string"},
@@ -296,6 +316,7 @@ def glimmer_schema(cat: Catalog) -> dict:
                         "kind": {"type": "string", "enum": ["none", "pair", "container"]},
                         "hazard_ids": hazard_ids,
                         "catalog_id": {"anyOf": [{"type": "string", "enum": list(cat.materials)}, {"type": "null"}]},
+                        "color": {"anyOf": [{"type": "string", "enum": list(COLORS)}, {"type": "null"}]},
                     },
                 },
             },
@@ -326,6 +347,7 @@ def _system_prompt(cat: Catalog) -> str:
         "- hazard_ids: hazards of this object from the HAZARDS list (may be empty).\n"
         "- catalog_id: the matching CATALOG ID if the object is one of them or looks like one of them, "
         "otherwise null.\n"
+        f"- color: dominant colour of the object, in Turkish, from the list ({', '.join(COLORS)}), or null.\n"
         "Also return hazards: hazards seen anywhere in the photo.\n"
         "A single object that could fit in a young child's mouth must be size=small. Use h_small_part only "
         "for loose, scattered small pieces (lego pieces, screws, a pile of pins).\n"
@@ -337,8 +359,7 @@ def _system_prompt(cat: Catalog) -> str:
         "device, corded or cordless, and every charger/adapter, plug, socket and extension cord carries "
         "h_electric. Cables, strings and cords carry h_cord, and so do objects with an attached cable "
         "(headphones, chargers, lamps).\n"
-        "If a sharp or small object is visible inside a closed container, give that hazard to the container "
-        "itself too (e.g. a transparent pencil case with pens carries h_sharp).\n"
+        "A closed pencil case is a safe container, judge the case itself.\n"
         "Folyo kapaklı, kare ağızlı tek kullanımlık su bardakları (Türkiye'de 'bardak su') plastiktir; "
         "m_cup ile eşleşir, h_glass almaz, yoğurt kabı değildir. "
         "Soyulan folyo kapaklı ya da folyo kalıntılı tek kullanımlık bardaklar plastiktir.\n"
@@ -429,6 +450,10 @@ def analyze_photo_mock(cat: Catalog, filename: str | None) -> AnalysisResult:
             _obj("Kalem", "kalem", "kalemi", size="small"),
         ]
         return decide_analysis(cat, GlimmerOutput(objects=objs, hazards=[]), new_id=_mock_ids())
+    if name.startswith("gen_"):  # v5: safe_ ile aynı adaylar; plan sabit v5 etkinliği
+        res = analyze_photo_mock(cat, "safe_" + name[4:])
+        res.gen = True
+        return res
     if name.startswith("pair_"):
         return decide_analysis(cat, GlimmerOutput(objects=_SAFE[:1], hazards=[]))
     objs = list(_SAFE)
