@@ -2,7 +2,7 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
-## Koşu 3 · Entegrasyon: `verify/integration-2` (2026-12-05)
+## Koşu 3a · Ön doğrulama (v3, F-1/F-2): `verify/integration-2` (2026-12-05)
 
 ### Ortam ve commit'ler
 

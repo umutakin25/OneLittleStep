@@ -314,6 +314,50 @@ def test_alternative_same_goal(parent_page: Page, base):
     expect(p.get_by_text('"Kaseye koy" yönergesi').first).to_be_visible()
 
 
+def test_open_recognition_dynamic_names(parent_page: Page, base):
+    """v3.1: dinamik adlar çiplerde, plan kartında ve 'Kaydedildi' özetinde; boş çip, ham ID ya da hata yok."""
+    p = parent_page
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    ui.login_api(p, base, "parent", PARENT_CODE)
+    p.goto(base + "/ebeveyn")
+    ui.upload(p, "open_")
+    with p.expect_response(lambda r: r.url.endswith("/parent/analyses")) as an:
+        ui.find_materials(p)
+    assert [m["id"] for m in an.value.json()["candidates"]] == ["d_mock_1", "d_mock_2"]
+
+    # çipler: dinamik adlar görünür, elenen "Kalem" uyarıda
+    expect(p.get_by_text("Oyuncak dinozor", exact=False).first).to_be_visible()
+    expect(p.get_by_text("Tahta kaşık", exact=False).first).to_be_visible()
+    expect(p.get_by_text("Kalem", exact=False).first).to_be_visible()
+    chips = p.locator(".chip, .pill, [role=checkbox], [aria-pressed]")
+    for i in range(chips.count()):
+        assert chips.nth(i).inner_text().strip() != "", "boş çip"
+    body = p.locator("body").inner_text()
+    assert "d_mock" not in body and "undefined" not in body
+
+    with p.expect_response(lambda r: r.url.endswith("/parent/plans")) as resp:
+        ui.confirm_and_prepare(p)
+    assert json.loads(resp.value.request.post_data)["material_ids"] == ["d_mock_1", "d_mock_2"]
+    plan = resp.value.json()
+    assert (plan["goal_id"], plan["method_id"]) == ("g_instruction", "meth_instr_give")
+    # plan kartı: adımlarda dinamik ad
+    expect(p.get_by_text("dinozor", exact=False).first).to_be_visible()
+    expect(p.get_by_text('"dinozoru ver"', exact=False).first).to_be_visible()
+    body = p.locator("body").inner_text()
+    assert "d_mock" not in body and "undefined" not in body
+
+    ui.finish_activity(p)
+    ui.choose_result(p, "Yardımla yaptı")
+    ui.btn(p, "^Kaydet$").click()
+    ui.saved(p)
+    expect(p.get_by_text("Tek adımlı yönergeye uyma").first).to_be_visible()
+    body = p.locator("body").inner_text()
+    assert "d_mock" not in body and "undefined" not in body and "null" not in body
+    assert not errors, errors
+
+
 def test_double_click_single_attempt(parent_page: Page, base):
     p = parent_page
     ui.login_api(p, base, "parent", PARENT_CODE)
