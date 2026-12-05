@@ -137,19 +137,49 @@ def apply_keyword_net(o: GlimmerObject) -> tuple[GlimmerObject, list[str]]:
 
 # L-2b: catalog_id boşsa ve ad bir takma adı içeriyorsa (adda "cam" yoksa) katalog nesnesine eşle,
 # h_glass düşür. "Cam bardak" gibi adlara dokunulmaz (güvenli yön).
+def _has_cam(name: str) -> bool:
+    return any(w.startswith("cam") for w in tr_lower(name).split())
+
+
 def apply_aliases(cat: Catalog, o: GlimmerObject) -> GlimmerObject:
-    if o.catalog_id is not None:
+    """catalog_id boşsa: ad, takma adı olan bir katalog nesnesinin etiketini ya da takma adlarından birini
+    içeriyorsa ve adda "cam" yoksa o nesneye eşle. Model "Cam bardak" derse dokunulmaz."""
+    if o.catalog_id is not None or _has_cam(o.name):
         return o
-    words = tr_lower(o.name).split()
-    if any(w.startswith("cam") for w in words):
-        return o
-    joined = " ".join(words)
+    joined = " ".join(tr_lower(o.name).split())
     for mid in cat.material_order:
-        if any(tr_lower(a) in joined for a in cat.materials[mid].get("aliases", ())):
-            return o.model_copy(update={
-                "catalog_id": mid, "hazard_ids": [h for h in o.hazard_ids if h != "h_glass"],
-            })
+        m = cat.materials[mid]
+        if not m.get("aliases"):
+            continue
+        if any(tr_lower(a) in joined for a in [m["label"], *m["aliases"]]):
+            return o.model_copy(update={"catalog_id": mid})
     return o
+
+
+# L-2c / L-4: katalog eşleşmesinden sonra malzemeye özel düzeltmeler. Yalnız bu tehlikeler düşebilir;
+# reject tehlikeleri ve anahtar kelime ağından gelen tehlikeler hiçbir durumda düşmez.
+DROP_ON_MATCH: dict[str, frozenset[str]] = {
+    "m_cup": frozenset({"h_glass"}),  # adda "cam" yoksa
+    "m_napkin": frozenset({"h_small_part"}),
+}
+MEDIUM_ON_MATCH = frozenset({"m_napkin"})  # buruşuk peçete de medium sayılır
+
+
+def apply_catalog_fixes(cat: Catalog, o: GlimmerObject, keyword_only: list[str]) -> GlimmerObject:
+    mid = o.catalog_id
+    if mid not in DROP_ON_MATCH and mid not in MEDIUM_ON_MATCH:
+        return o
+    droppable = set(DROP_ON_MATCH.get(mid, ()))
+    if mid == "m_cup" and _has_cam(o.name):
+        droppable.discard("h_glass")
+    keep = [
+        h for h in o.hazard_ids
+        if h not in droppable or h in keyword_only or cat.hazards[h]["group"] == "reject"
+    ]
+    size = "medium" if mid in MEDIUM_ON_MATCH and o.size in ("small", "unsure") else o.size
+    if keep == o.hazard_ids and size == o.size:
+        return o
+    return o.model_copy(update={"hazard_ids": keep, "size": size})
 
 
 def decide_analysis(
@@ -169,6 +199,8 @@ def decide_analysis(
     keyword_only = [kw for _, kw in netted]
     # L-2b: takma adla katalog eşleşmesi (0. kuraldan sonra)
     objects = [apply_aliases(cat, o) for o in objects]
+    # L-2c / L-4: eşleşen katalog nesnesine özel düzeltmeler
+    objects = [apply_catalog_fixes(cat, o, kw) for o, kw in zip(objects, keyword_only)]
 
     # 1) reject tehlikesi → rejected / UNSAFE_OBJECT
     if any(group(h) == "reject" for h in out.hazards) or any(
@@ -308,7 +340,10 @@ def _system_prompt(cat: Catalog) -> str:
         "If a sharp or small object is visible inside a closed container, give that hazard to the container "
         "itself too (e.g. a transparent pencil case with pens carries h_sharp).\n"
         "Folyo kapaklı, kare ağızlı tek kullanımlık su bardakları (Türkiye'de 'bardak su') plastiktir; "
-        "m_cup ile eşleşir, h_glass almaz, yoğurt kabı değildir.\n\n"
+        "m_cup ile eşleşir, h_glass almaz, yoğurt kabı değildir. "
+        "Soyulan folyo kapaklı ya da folyo kalıntılı tek kullanımlık bardaklar plastiktir.\n"
+        "Napkins, tissues and paper towels (peçete, mendil, kağıt havlu) are soft and safe: map them to "
+        "m_napkin, give them size=medium even when crumpled, and no hazards.\n\n"
         f"CATALOG:\n{mats}\n\nHAZARDS:\n{hz}\n\n"
         "Return only the JSON object."
     )
