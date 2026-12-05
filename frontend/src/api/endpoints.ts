@@ -1,4 +1,4 @@
-import { request } from './client';
+import { ANALYZE_TIMEOUT_MS, request } from './client';
 import type {
   AnalysisResult,
   Attempt,
@@ -45,7 +45,9 @@ export const api = {
   analyze: (photo: File) => {
     const form = new FormData();
     form.append('photo', photo, photo.name);
-    return request<AnalysisResult>('POST', '/parent/analyses', { form }).then((r) => r.data);
+    return request<AnalysisResult>('POST', '/parent/analyses', { form, timeoutMs: ANALYZE_TIMEOUT_MS }).then(
+      (r) => r.data,
+    );
   },
 
   createPlan: (body: {

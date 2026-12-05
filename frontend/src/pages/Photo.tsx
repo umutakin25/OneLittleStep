@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { Illustration } from '../components/Illustration';
 import { BackButton } from '../components/Nav';
 import { Button, ErrorText, LinkButton, Notice, usePhotoInputs } from '../components/ui';
+import { ANALYZING_MESSAGE, analysisErrorView } from '../lib/analysisError';
 import { useSubmit } from '../lib/hooks';
 import { shrinkIfNeeded } from '../lib/photo';
 import { useFlow } from '../state/flow';
@@ -13,15 +13,19 @@ export default function PhotoPage() {
   const navigate = useNavigate();
   const { flow, setPhoto, update } = useFlow();
   const [error, setError] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState(false);
   const { busy, run } = useSubmit();
 
   const { inputs, openCamera, openGallery } = usePhotoInputs((file) => {
+    if (busy) return; // analiz sürerken yeni fotoğraf alınmaz
     setError(null);
+    setRetryable(false);
     setPhoto(file);
   });
 
   const remove = () => {
     setError(null);
+    setRetryable(false);
     setPhoto(null);
   };
 
@@ -35,6 +39,7 @@ export default function PhotoPage() {
     const photo = flow.photo;
     if (!photo) return;
     setError(null);
+    setRetryable(false);
     void run(async () => {
       try {
         const file = await shrinkIfNeeded(photo.file);
@@ -56,18 +61,14 @@ export default function PhotoPage() {
           navigate('/ebeveyn/fotograf/yeniden', { replace: true });
         }
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'PHOTO_TOO_LARGE') {
-          setError('Fotoğraf çok büyük (en fazla 5 MB). Daha küçük bir fotoğraf seçin.');
-        } else if (e instanceof ApiError && e.code === 'PHOTO_TYPE_UNSUPPORTED') {
-          setError('Bu dosya türü desteklenmiyor. JPEG, PNG ya da WebP fotoğraf seçin.');
-        } else if (e instanceof ApiError && e.code === 'MODEL_UNAVAILABLE') {
+        const view = analysisErrorView(e);
+        if (view.kind === 'inline') {
+          setError(view.message);
+          setRetryable(view.retry);
+        } else if (view.kind === 'retry-screen') {
           setPhoto(null);
           update({ retryReason: 'MODEL_UNAVAILABLE' });
           navigate('/ebeveyn/fotograf/yeniden', { replace: true });
-        } else if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-          /* olay köprüsü yönlendirir */
-        } else {
-          setError(e instanceof Error ? e.message : 'Fotoğraf gönderilemedi.');
         }
       }
     });
@@ -84,8 +85,10 @@ export default function PhotoPage() {
       {!flow.photo ? (
         <div className="photo-empty">
           <Illustration kind="camera" size={140} />
-          <Button onClick={openCamera}>Fotoğraf çek</Button>
-          <Button variant="secondary" onClick={openGallery}>
+          <Button onClick={openCamera} disabled={busy}>
+            Fotoğraf çek
+          </Button>
+          <Button variant="secondary" onClick={openGallery} disabled={busy}>
             Galeriden yükle
           </Button>
           <ErrorText>{error}</ErrorText>
@@ -97,9 +100,12 @@ export default function PhotoPage() {
             Kaldır
           </LinkButton>
           <ErrorText>{error}</ErrorText>
-          <Button onClick={analyze} busy={busy} busyLabel="Malzemeler aranıyor…">
-            Malzemeleri bul
+          <Button onClick={analyze} busy={busy} busyLabel="Fotoğraf inceleniyor…">
+            {retryable ? 'Yeniden dene' : 'Malzemeleri bul'}
           </Button>
+          <p className="center" role="status" aria-live="polite">
+            {busy ? ANALYZING_MESSAGE : ''}
+          </p>
         </div>
       )}
 
