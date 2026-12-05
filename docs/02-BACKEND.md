@@ -100,7 +100,7 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v5 (etkinliği Spark yazar, Cumartesi 15:00):** Canlı modda (`APP_MODE=live`) etkinlik artık hazır kalıptan seçilmez, Spark her seferinde yeni bir etkinlik yazar; sunucu bunu denetler. Hedefler 2'den 10'a çıkar (`backend/content/goals.v2.json`). Her etkinliğin bir **yaklaşımı** (`approach`) vardır; uyarlama artık yöntem yerine yaklaşıma göre yapılır. `Plan` yanıtına `title` ve `approach` alanları eklenir. Mock mod ve mock'taki "Bilinen durumlar" tablosu **değişmez** (eski 2 hedef, 5 kalıp); mock'ta v5'i göstermek için `gen_` fotoğraf öneki eklenir. Spark iki denemede de denetimden geçemezse eski kalıp yoluna (`source: fallback`) düşülür. Ayrıntı: "Etkinlik üretimi (v5)" bölümü.
 
-**v5.1 (Cumartesi 15:45):** (1) Spark öğretmenin son notlarını okur; not bir beceri istiyorsa (ör. "renk ayırt etme üzerine çalışın") uygun hedefi seçip etkinliği o yönde kurar ve `Plan.based_on_note: true` döner. (2) Hedefi artık Spark seçer: sunucu uygun hedefleri sıralı liste olarak verir, Spark listeden birini döner. (3) Glimmer her nesne için `color` verir; adaylar (`Material`) isteğe bağlı `color` taşır ve Spark'a gider. (4) Spark'a hiçbir örnek ya da kalıp verilmez, etkinliği kendisi bulur. Fallback kütüphanesi 15 kalıba çıkar (`fallback_templates.v1.json`).
+**v5.1 (Cumartesi 15:45):** (1) Spark öğretmenin son 3 notunu okur; not bir beceri istiyorsa (ör. "renk ayırt etme üzerine çalışın") uygun hedefi seçip etkinliği o yönde kurar ve `Plan.based_on_note: true` döner. (2) Hedefi artık Spark seçer: sunucu uygun hedefleri sıralı liste olarak verir, Spark listeden birini döner. (3) Glimmer her nesne için `color` verir; adaylar (`Material`) isteğe bağlı `color` taşır ve Spark'a gider. (4) Spark'a hiçbir örnek ya da kalıp verilmez, etkinliği kendisi bulur. Fallback kütüphanesi 15 kalıba çıkar (`fallback_templates.v1.json`).
 
 **v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
 
@@ -307,7 +307,7 @@ Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level`
 
 **Hedef sıralaması (sunucu):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. Bu sıralı liste (`eligible_goals`) Spark'a gider. `exclude_method_id` doluysa liste yalnız mevcut hedefi içerir.
 
-**Öğretmen notları:** öğrencinin son 30 gündeki en fazla 3 öğretmen notu (yeniden eskiye) Spark'a gider. Notlardaki öğrenci adı `[çocuk]` ile maskelenir (veli notundaki maskeleme kuralı). Not bir beceriye işaret ediyorsa Spark o beceriye en uygun uygun hedefi seçer; etmiyorsa listenin ilk hedefini seçer.
+**Öğretmen notları:** öğrencinin son 3 öğretmen notu (tarih sınırı yok, yeniden eskiye, her birinde `days_ago`) Spark'a gider; en yeni not en ağır basar. Notlardaki öğrenci adı `[çocuk]` ile maskelenir (veli notundaki maskeleme kuralı). Not bir beceriye işaret ediyorsa Spark o beceriye en uygun uygun hedefi seçer; etmiyorsa listenin ilk hedefini seçer.
 
 **Spark'tan istenen** (JSON schema ile): `{goal_id, based_on_note, approach, title, steps, materials_used, duration_min, reason_code}`.
 - `goal_id` `eligible_goals` içinden (şemada enum). `based_on_note: true` ise en az bir öğretmen notu gönderilmiş olmalı, yoksa ret.
@@ -536,6 +536,7 @@ Writing the activity:
 Return only the JSON object.
 ```
 
+- Öğretmen notları: öğrencinin son 3 notu, tarih sınırı yok, yeniden eskiye. Promptta "teacher_notes are newest first; the newest note matters most" cümlesini ekle.
 - Spark girdisi: `{eligible_goals: [{id, title, description, support_level, suggested, attempts_this_week, recent_attempts: [{approach, outcome}]}], teacher_notes: [{text, days_ago}], age_band, profile_codes, materials: [{id, label, phrase, phrase_acc, tags, color}], exclude_approach}`. Notlarda öğrenci adı `[çocuk]` ile maskeli. Yeniden denemede kullanıcı mesajına `"Previous answer was rejected: <ret kodu>. Fix it."` ekle.
 - **Glimmer:** şemaya `color` alanını ekle (sözleşmedeki enum ya da null); promptta "dominant colour of the object, in Turkish, from the list, or null". Adayların `color` değeri analiz kaydında saklanır ve `Material.color` olarak döner; katalog eşleşmesinde de korunur.
 - **`goal_reason_texts`'e ekle:** `G_TEACHER_NOTE`: "Öğretmeninizin notuna göre seçildi".
