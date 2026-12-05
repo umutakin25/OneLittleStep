@@ -1,6 +1,6 @@
-// Ortak API sözleşmesi v3 tipleri. Alan adları sözleşmeyle birebir aynıdır (snake_case).
+// Ortak API sözleşmesi v4 tipleri. Alan adları sözleşmeyle birebir aynıdır (snake_case).
 
-export type Role = 'teacher' | 'parent';
+export type Role = 'admin' | 'teacher' | 'parent';
 export type Outcome = 'independent' | 'assisted' | 'not_done' | 'unclear';
 export type ButtonOutcome = Exclude<Outcome, 'unclear'>;
 export type SupportLevel = 'verbal' | 'modeling_allowed';
@@ -129,10 +129,42 @@ export interface Attempt {
   created_at: string;
 }
 
+export type InviteKind = 'admin' | 'teacher' | 'parent';
+export type InviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+
+export interface Invite {
+  id: string;
+  kind: InviteKind;
+  email: string;
+  student_id: string | null;
+  status: InviteStatus;
+  created_at: string;
+  expires_at: string;
+  /** Yalnız oluşturma yanıtında dolu; listelerde null. */
+  link: string | null;
+}
+
+/** GET /invites/{token} yanıtı. */
+export interface InviteInfo {
+  kind: InviteKind;
+  inviter_name: string;
+  center_name: string;
+  student_label: string | null;
+  email: string;
+}
+
+export interface StudentParent {
+  id: string;
+  name: string;
+  email: string;
+}
+
 export interface Student {
   id: string;
   label: string;
-  invite_code: string;
+  parents: StudentParent[];
+  /** Yalnız bekleyen veli davetleri. */
+  invites: Invite[];
   profile: Profile | null;
   week_report: WeekReport;
 }
@@ -143,6 +175,44 @@ export interface TeacherDashboard {
   students: Student[];
   attempts: Attempt[];
   notes: Note[];
+}
+
+/** Yalnız yönetici yanıtında. */
+export interface Teacher {
+  id: string;
+  name: string;
+  email: string;
+  student_count: number;
+  last_login_at: string | null;
+}
+
+export interface AdminTeachers {
+  center_name: string;
+  teachers: Teacher[];
+  /** Yalnız bekleyen öğretmen davetleri. */
+  invites: Invite[];
+}
+
+export interface SessionInfo {
+  role: Role;
+  name: string;
+  email: string;
+}
+
+export interface AuthResult {
+  role: Role;
+  name: string;
+}
+
+export type DemoAccount = Role;
+
+export interface OutboxMail {
+  to: string;
+  subject: string;
+  kind: string;
+  code: string | null;
+  link: string | null;
+  created_at: string;
 }
 
 export type OnboardingAnswers =
@@ -168,6 +238,7 @@ export interface AnalysisResult {
 export interface Health {
   status: string;
   mode: 'mock' | 'live';
+  demo_mode: boolean;
 }
 
 export interface ApiErrorBody {

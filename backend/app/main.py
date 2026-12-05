@@ -50,9 +50,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.catalog = catalog
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_min)
-    # v4 giriş hız sınırı: aynı adrese 15 dakikada 3 kod, aynı IP'den 15 dakikada 10 istek.
+    # v4 giriş hız sınırı: aynı adrese 15 dakikada 3 kod; aynı IP'den 15 dakikada AUTH_IP_LIMIT istek
+    # (varsayılan 60: etkinlikte herkes aynı ağdan, tek IP'den çıkar).
     app.state.code_email_limiter = RateLimiter(3, 15 * 60)
-    app.state.auth_ip_limiter = RateLimiter(10, 15 * 60)
+    app.state.auth_ip_limiter = RateLimiter(settings.auth_ip_limit, 15 * 60)
     app.state.mailer = make_mailer(settings)
     app.state.model_client = None
     install_handlers(app)

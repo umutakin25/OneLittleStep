@@ -47,14 +47,17 @@ def _rid(request: Request) -> str:
     return rid(request)
 
 
-def _profile_row(conn: sqlite3.Connection, parent_id: str):
-    return conn.execute("SELECT answers, completed_at FROM profiles WHERE parent_id = ?", (parent_id,)).fetchone()
+def _profile_row(conn: sqlite3.Connection, parent_id: str, student_id: str):
+    """Ön tanıma velinin şu anki öğrencisine aittir (yeniden bağlanan velide eski profil sayılmaz)."""
+    return conn.execute(
+        "SELECT answers, completed_at FROM profiles WHERE parent_id = ? AND student_id = ?", (parent_id, student_id)
+    ).fetchone()
 
 
 # --- Ön tanıma -------------------------------------------------------------
 
-def _answers(conn, parent_id: str) -> tuple[dict | None, str | None]:
-    row = _profile_row(conn, parent_id)
+def _answers(conn, parent_id: str, student_id: str) -> tuple[dict | None, str | None]:
+    row = _profile_row(conn, parent_id, student_id)
     if row is None:
         return None, None
     return json.loads(row["answers"]), row["completed_at"]
@@ -63,7 +66,7 @@ def _answers(conn, parent_id: str) -> tuple[dict | None, str | None]:
 @router.get("/parent/onboarding")
 def get_onboarding(request: Request, sess: Session = Depends(require_parent_any), conn=Depends(get_db)):
     cat = catalog_of(request)
-    answers, _ = _answers(conn, sess.parent_id)
+    answers, _ = _answers(conn, sess.parent_id, sess.student_id)
     return {
         "completed": answers is not None,
         "consent_text": cat.consent_text,
@@ -84,7 +87,8 @@ def post_onboarding(body: OnboardingIn, request: Request, sess: Session = Depend
     with tx(conn):
         conn.execute(
             "INSERT INTO profiles (parent_id, student_id, answers, completed_at) VALUES (?,?,?,?) "
-            "ON CONFLICT(parent_id) DO UPDATE SET answers = excluded.answers, completed_at = excluded.completed_at",
+            "ON CONFLICT(parent_id) DO UPDATE SET student_id = excluded.student_id, answers = excluded.answers, "
+            "completed_at = excluded.completed_at",
             (sess.parent_id, sess.student_id, json.dumps(answers), completed_at),
         )
     return {"profile": prof.build_profile(cat, answers, completed_at)}
@@ -109,7 +113,7 @@ def parent_home(request: Request, sess: Session = Depends(require_parent_any), c
         "JOIN teachers t ON t.id = s.teacher_id LEFT JOIN centers c ON c.id = t.center_id WHERE u.id = ?",
         (sess.student_id, sess.parent_id),
     ).fetchone()
-    answers, _ = _answers(conn, sess.parent_id)
+    answers, _ = _answers(conn, sess.parent_id, sess.student_id)
     return {
         "parent_name": row["parent_name"],
         "student": {"id": row["sid"], "label": row["label"]},
@@ -311,7 +315,7 @@ def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_
     if any(m not in allowed for m in mids):
         raise validation("Seçilen malzeme bu analizde ya da katalogda yok.")
 
-    answers, _ = _answers(conn, sess.parent_id)
+    answers, _ = _answers(conn, sess.parent_id, sess.student_id)
     states = prof.goal_states(cat, answers)
     history = _history(conn, sess.student_id)
     week = _week_counts(conn, sess.student_id)
@@ -436,7 +440,7 @@ def create_attempt(body: AttemptIn, request: Request, sess: Session = Depends(re
 
 
 def _analyze_note(conn, request: Request, cat: Catalog, plan, sess: Session, note: str):
-    answers, _ = _answers(conn, sess.parent_id)
+    answers, _ = _answers(conn, sess.parent_id, sess.student_id)
     label = conn.execute("SELECT label FROM students WHERE id = ?", (sess.student_id,)).fetchone()["label"]
     recent = conn.execute(
         "SELECT outcome, observations FROM attempts WHERE student_id = ? AND goal_id = ? "

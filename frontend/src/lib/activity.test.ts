@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnalysisResult, Material, Plan } from '../api/types';
-import { handle, MOCK_CODES, resetMockDb } from '../mock/server';
+import { handle, resetMockDb } from '../mock/server';
 import type { FlowState } from '../state/flow';
 import { canSwitchToCatalog, catalogSwitchPatch, planRequestBody } from './activity';
 
@@ -19,7 +19,7 @@ async function analyzeMock(name: string): Promise<AnalysisResult> {
 
 beforeEach(async () => {
   resetMockDb();
-  expect((await call('POST', '/session', { role: 'parent', access_code: MOCK_CODES.parent })).status).toBe(200);
+  expect((await call('POST', '/auth/demo', { account: 'parent' })).status).toBe(200);
 });
 
 describe('08 · Yanlış mı tanındı? Listeden seç', () => {

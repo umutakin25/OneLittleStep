@@ -124,11 +124,18 @@ def test_rate_limit_per_email(app, anon):
     assert codes[-1] == 429
 
 
-def test_rate_limit_per_ip(app, anon):
-    codes = [request_code(anon, f"kisi{i}@ornek.test").status_code for i in range(11)]
-    assert codes[:10] == [202] * 10 and codes[10] == 429
+def test_rate_limit_per_ip_default_60(app, anon):
+    codes = [request_code(anon, f"kisi{i}@ornek.test").status_code for i in range(61)]
+    assert codes[:60] == [202] * 60 and codes[60] == 429
     r = verify(anon, PARENT_EMAIL, "000000")  # aynı IP kovası
     assert r.status_code == 429 and "Retry-After" in r.headers
+
+
+def test_rate_limit_per_ip_configurable(tmp_path):
+    app = create_app(make_settings(tmp_path, AUTH_IP_LIMIT="5"))
+    c = _client(app)
+    codes = [request_code(c, f"kisi{i}@ornek.test").status_code for i in range(6)]
+    assert codes == [202] * 5 + [429]
 
 
 # --- Oturum ------------------------------------------------------------------------
@@ -392,6 +399,72 @@ def test_removed_parent_gets_401(app, parent, teacher):
     assert len(app.state.mailer.outbox()) == before  # çıkarılan veliye kod gitmez
 
 
+# --- Çıkarılan velinin yeniden daveti (c0dc4bf) ---------------------------------------
+
+def test_removed_parent_can_be_reinvited_to_new_student(app, parent, teacher):
+    assert teacher.delete(f"{API}/teacher/students/s_demo/parents/p_demo").status_code == 204
+    r = teacher.post(f"{API}/teacher/students/s_demo2/invites", json={"email": " AYSE@demo.test "})
+    assert r.status_code == 201 and r.json()["email"] == PARENT_EMAIL
+    c = _client(app)
+    assert c.get(f"{API}/invites/{token_of(r.json()['link'])}").json()["student_label"] == "Ela"
+    r = c.post(f"{API}/invites/{token_of(r.json()['link'])}/accept", json={"name": "Ayşe Yılmaz"})
+    assert r.status_code == 201 and r.json() == {"role": "parent", "name": "Ayşe Yılmaz"}
+    conn = db(app)
+    assert conn.execute("SELECT COUNT(*) FROM users WHERE email = ?", (PARENT_EMAIL,)).fetchone()[0] == 1
+    assert conn.execute("SELECT id, name FROM users WHERE email = ?", (PARENT_EMAIL,)).fetchone()[:] == (
+        "p_demo", "Ayşe Yılmaz")
+    # aynı hesap yeni öğrenciye bağlı; eski çocuğun ön tanıması yeni çocuğa taşınmaz
+    h = c.get(f"{API}/parent/home").json()
+    assert h["student"] == {"id": "s_demo2", "label": "Ela"} and h["parent_name"] == "Ayşe Yılmaz"
+    assert h["onboarding_completed"] is False
+    assert c.get(f"{API}/materials").json()["error"]["code"] == "ONBOARDING_REQUIRED"
+    # eski öğrencinin denemeleri yeni bağla görünmez
+    assert c.get(f"{API}/parent/onboarding").json()["answers"] == {}
+    studs = {s["id"]: s for s in teacher.get(f"{API}/teacher/dashboard").json()["students"]}
+    assert studs["s_demo"]["parents"] == [] and [p["id"] for p in studs["s_demo2"]["parents"]] == ["p_demo"]
+    # e-postayla tekrar giriş yapabilir
+    assert login(app, _client(app), PARENT_EMAIL)["role"] == "parent"
+
+
+def test_removed_parent_reinvited_to_same_student(app, parent, teacher):
+    teacher.delete(f"{API}/teacher/students/s_demo/parents/p_demo")
+    inv = teacher.post(f"{API}/teacher/students/s_demo/invites", json={"email": PARENT_EMAIL}).json()
+    c = _client(app)
+    assert c.post(f"{API}/invites/{token_of(inv['link'])}/accept", json={"name": "Ayşe Hanım"}).status_code == 201
+    h = c.get(f"{API}/parent/home").json()
+    assert h["student"]["id"] == "s_demo" and h["onboarding_completed"] is True  # aynı çocuk, profil geçerli
+    conn = db(app)
+    assert conn.execute("SELECT COUNT(*) FROM parent_students WHERE parent_id = 'p_demo' AND removed_at IS NULL"
+                        ).fetchone()[0] == 1
+
+
+def test_reinvite_exception_is_parent_only(app, parent, teacher, admin):
+    # aktif bağı olan veli → 409
+    r = teacher.post(f"{API}/teacher/students/s_demo2/invites", json={"email": PARENT_EMAIL})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "EMAIL_IN_USE"
+    teacher.delete(f"{API}/teacher/students/s_demo/parents/p_demo")
+    # bağı kalmamış velinin adresine öğretmen daveti yine 409
+    r = admin.post(f"{API}/admin/invites", json={"email": PARENT_EMAIL})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "EMAIL_IN_USE"
+    # öğretmen ya da yönetici adresine veli daveti 409
+    for email in (TEACHER_EMAIL, ADMIN_EMAIL):
+        r = teacher.post(f"{API}/teacher/students/s_demo2/invites", json={"email": email})
+        assert r.status_code == 409
+
+
+def test_reinvite_after_relink_is_409_again(app, parent, teacher):
+    teacher.delete(f"{API}/teacher/students/s_demo/parents/p_demo")
+    first = teacher.post(f"{API}/teacher/students/s_demo2/invites", json={"email": PARENT_EMAIL}).json()
+    second_student = teacher.post(f"{API}/teacher/students", json={"label": "Mert"}).json()["id"]
+    second = teacher.post(f"{API}/teacher/students/{second_student}/invites", json={"email": PARENT_EMAIL}).json()
+    # yenisi eskisini iptal etti
+    assert _client(app).post(f"{API}/invites/{token_of(first['link'])}/accept", json={"name": "A"}).status_code == 404
+    assert _client(app).post(f"{API}/invites/{token_of(second['link'])}/accept", json={"name": "A"}).status_code == 201
+    # artık aktif bağı var: yeni davet 409 (aynı anda tek aktif öğrenci)
+    r = teacher.post(f"{API}/teacher/students/s_demo2/invites", json={"email": PARENT_EMAIL})
+    assert r.status_code == 409
+
+
 # --- Mail ------------------------------------------------------------------------
 
 def test_mail_failure_does_not_leak(app, anon, admin, caplog):
@@ -472,6 +545,11 @@ def test_config_v4():
     assert s.mail_mode == "console"
     with pytest.raises(ConfigError):
         load_settings(dict(LIVE, MAIL_MODE="smtp"))
+    assert load_settings(dict(LIVE)).auth_ip_limit == 60
+    assert load_settings(dict(LIVE, AUTH_IP_LIMIT="200")).auth_ip_limit == 200
+    for bad in ("x", "0"):
+        with pytest.raises(ConfigError):
+            load_settings(dict(LIVE, AUTH_IP_LIMIT=bad))
     # eski kod ayarları artık gerekmez
     assert not hasattr(load_settings(dict(LIVE)), "teacher_code")
 

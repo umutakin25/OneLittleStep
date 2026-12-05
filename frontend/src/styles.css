@@ -167,6 +167,39 @@ ol {
 .auth-header {
   margin-bottom: 12px;
 }
+.input[readonly] {
+  background: #f4f8fc;
+  color: var(--text-2);
+}
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.demo-accounts {
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid var(--track, #e3eaf2);
+  text-align: center;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+.demo-accounts h2 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin: 0 0 2px;
+  color: var(--text-2);
+}
+.demo-links {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.demo-links .link-btn {
+  color: var(--text-2);
+  font-weight: 600;
+}
 
 /* ---------------------------------------------------------------- düğmeler */
 
@@ -1415,24 +1448,91 @@ details > summary {
 .dialog form {
   text-align: center;
 }
-.qr-box {
+.dialog-actions {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
-  min-height: 260px;
-  margin: 8px 0 14px;
+  gap: 4px;
+  margin-top: 14px;
 }
-.qr-box img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 12px;
-}
-.invite-code-row {
+
+/* ---------------------------------------------------------------- kişi ve davet listeleri (13, 14) */
+
+.page-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+.page-head h1 {
+  margin: 0;
+}
+.add-student {
+  margin-bottom: 18px;
+}
+.people-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.person-row {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e3eaf2;
+}
+.person-row:last-child {
+  border-bottom: 0;
+}
+.person-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.person-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.list-caption {
+  margin: 10px 0 0;
+  font-weight: 700;
+}
+.invite-form {
+  margin-top: 12px;
+}
+.inline-form {
+  display: flex;
   gap: 8px;
-  margin-top: 10px;
+  align-items: center;
+}
+.inline-form .input {
+  flex: 1;
+  min-width: 0;
+}
+.invite-sent {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--primary-soft, #e8f4fd);
+}
+.invite-sent p {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+@media (max-width: 420px) {
+  .inline-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .inline-form .btn-small {
+    width: 100%;
+  }
 }
 .url-line {
   font-size: 0.8rem;

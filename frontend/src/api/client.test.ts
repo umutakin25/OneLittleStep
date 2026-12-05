@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYZING_MESSAGE, TIMEOUT_MESSAGE, analysisErrorView } from '../lib/analysisError';
-import { handle, MOCK_CODES } from '../mock/server';
-import { ANALYZE_TIMEOUT_MS, ApiError, CLIENT_TIMEOUT, NETWORK_ERROR, withTimeout } from './client';
+import { resetMockDb } from '../mock/server';
+import { ANALYZE_TIMEOUT_MS, ApiError, CLIENT_TIMEOUT, NETWORK_ERROR, onApiEvent, withTimeout, type ApiEvent } from './client';
 import { api } from './endpoints';
 
 afterEach(() => {
@@ -46,17 +46,54 @@ describe('analiz zaman aşımı', () => {
 
 describe('mock timeout_ öneki', () => {
   it('istemci zaman aşımıyla da manual_required / MODEL_UNAVAILABLE döner', async () => {
-    const login = await handle({
-      method: 'POST',
-      path: '/session',
-      json: { role: 'parent', access_code: MOCK_CODES.parent },
-      headers: {},
-    });
-    expect(login.status).toBe(200);
+    expect((await api.demoLogin('parent')).role).toBe('parent');
     const res = await api.analyze(new File([new Uint8Array(10)], 'timeout_1.jpg', { type: 'image/jpeg' }));
     expect(res.status).toBe('manual_required');
     expect(res.reason_code).toBe('MODEL_UNAVAILABLE');
     expect(res.analysis_id).toBeNull();
+  });
+});
+
+describe('v4 istemci: oturum ve hata olayları', () => {
+  it('GET /session 401 sessizdir; diğer 401 "unauthorized" olayı yayar', async () => {
+    resetMockDb();
+    const seen: ApiEvent[] = [];
+    const off = onApiEvent((e) => seen.push(e));
+    try {
+      await expect(api.getSession()).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+      await expect(api.getInvite('yok')).rejects.toMatchObject({ status: 404, code: 'INVITE_INVALID' });
+      expect(seen).toEqual([]);
+      await expect(api.teacherDashboard()).rejects.toMatchObject({ status: 401 });
+      expect(seen).toEqual(['unauthorized']);
+    } finally {
+      off();
+    }
+  });
+
+  it('INVALID_CODE olay yaymaz; 429 Retry-After ApiError.retryAfter olur', async () => {
+    resetMockDb();
+    const seen: ApiEvent[] = [];
+    const off = onApiEvent((e) => seen.push(e));
+    try {
+      await api.requestCode('elif@demo.test');
+      await expect(api.verifyCode('elif@demo.test', '111111')).rejects.toMatchObject({ status: 401, code: 'INVALID_CODE' });
+      await api.requestCode('elif@demo.test');
+      await api.requestCode('elif@demo.test');
+      const err = await api.requestCode('elif@demo.test').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).status).toBe(429);
+      expect((err as ApiError).retryAfter).toBeGreaterThan(0);
+      expect(seen).toEqual([]);
+    } finally {
+      off();
+    }
+  });
+
+  it('kodla giriş → GET /session rolü döner', async () => {
+    resetMockDb();
+    expect(await api.requestCode('yonetici@demo.test')).toEqual({ ok: true });
+    expect(await api.verifyCode('yonetici@demo.test', '000000')).toEqual({ role: 'admin', name: 'Merkez Yöneticisi' });
+    expect(await api.getSession()).toEqual({ role: 'admin', name: 'Merkez Yöneticisi', email: 'yonetici@demo.test' });
   });
 });
 

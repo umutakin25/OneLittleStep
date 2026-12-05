@@ -60,6 +60,7 @@ class Settings:
     mail_from: str = ""
     app_public_url: str = "http://localhost:5173"  # davet bağlantılarının kökü
     demo_mode: bool = False  # true iken POST /auth/demo açık
+    auth_ip_limit: int = 60  # aynı IP'den 15 dakikada giriş isteği (kod iste + doğrula)
     rate_limit_per_min: int = 20
     glimmer_timeout_s: float = 20.0  # Glimmer çağrısının toplam süre bütçesi
     spark_timeout_s: float = 12.0  # Spark çağrılarının toplam süre bütçesi
@@ -140,6 +141,13 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         frontend_dist = p if p.is_absolute() else (BACKEND_DIR / p).resolve()
 
     rate = get("RATE_LIMIT_PER_MIN")
+    auth_ip = get("AUTH_IP_LIMIT")
+    try:
+        auth_ip_limit = int(auth_ip) if auth_ip else 60
+    except ValueError:
+        raise ConfigError(f"AUTH_IP_LIMIT tam sayı olmalı, gelen: {auth_ip!r}")
+    if auth_ip_limit < 1:
+        raise ConfigError("AUTH_IP_LIMIT en az 1 olmalı.")
     return Settings(
         app_mode=mode,
         openrouter_api_key=shared_key,
@@ -157,6 +165,7 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         mail_from=mail_from,
         app_public_url=public_url,
         demo_mode=_bool(env.get("DEMO_MODE"), default=False),
+        auth_ip_limit=auth_ip_limit,
         rate_limit_per_min=int(rate) if rate else 20,
         reasoning_effort=get("REASONING_EFFORT") or "low",
     )

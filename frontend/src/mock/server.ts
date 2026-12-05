@@ -1,17 +1,23 @@
-// Sözleşme v3.1'i tarayıcıda taklit eden mock sunucu.
+// Sözleşme v4'ü tarayıcıda taklit eden mock sunucu.
 // Durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve
 // deterministik seçim kuralı sözleşmeyle birebir uygulanır.
+// v4: e-postalı kodla giriş, işletme/öğretmen/veli davetleri, demo girişi, test outbox.
 import type { TransportRequest, TransportResponse } from '../api/client';
 import type {
   Attempt,
   ButtonOutcome,
   Goal,
+  Invite,
+  InviteKind,
+  InviteStatus,
   Note,
+  OutboxMail,
   ParentHome,
   Plan,
   Profile,
   Role,
   Student,
+  Teacher,
   WeekReport,
 } from '../api/types';
 import {
@@ -28,6 +34,8 @@ import {
   REASON_TEXTS,
   type CatalogMaterial,
 } from './catalog';
+import { buildWeekReport, mockAnalyzeNote, weekStartIso } from './rules';
+import { eligiblePairs, renderSteps, selectPair, type GoalState } from './selection';
 
 // `open_` öneki: yarı açık tanımanın sabit örneği (sözleşme v3.1).
 const OPEN_DYNAMIC = [
@@ -37,38 +45,75 @@ const OPEN_DYNAMIC = [
 
 /** Analizin adayını çözer: önce o analizin dinamik malzemeleri, sonra katalog. */
 const analysisMaterial = (an: MockAnalysis, id: string) => an.dynamic?.find((m) => m.id === id) ?? materialById(id);
-import { buildWeekReport, mockAnalyzeNote, weekStartIso } from './rules';
-import { eligiblePairs, renderSteps, selectPair, type GoalState } from './selection';
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-export const MOCK_CODES = {
-  // backend/.env.example ile aynı varsayılanlar
-  teacher: env.VITE_MOCK_TEACHER_CODE || '246810',
-  parent: env.VITE_MOCK_PARENT_CODE || '135790',
-  invite: env.VITE_MOCK_INVITE_CODE || 'DENIZ2026',
-  invite2: env.VITE_MOCK_INVITE_CODE_2 || 'ELA2026',
-};
+
+/** Mock'ta kayıtlı adreslere gelen kod her zaman budur. */
+export const MOCK_LOGIN_CODE = '000000';
+/** Mock'ta demo girişi açık mı (`VITE_MOCK_DEMO_MODE=false` ile kapatılır). */
+export const MOCK_DEMO_MODE = env.VITE_MOCK_DEMO_MODE !== 'false';
+
+export const SEED_EMAILS = {
+  admin: 'yonetici@demo.test',
+  teacher: 'elif@demo.test',
+  parent: 'ayse@demo.test',
+} as const;
 
 const PARENT_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-const TEACHER_SESSION_MS = 12 * 60 * 60 * 1000;
+const STAFF_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_MAX_FAILURES = 5;
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const RATE_MAX_CODES = 3;
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ANALYSIS_TTL_MS = 15 * 60 * 1000;
 const MAX_PHOTO = 5 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const OUTBOX_LIMIT = 20;
 
 // ---------------------------------------------------------------- durum
 
-interface MockParent {
+interface MockCenter {
   id: string;
   name: string;
-  student_id: string;
-  access_code: string;
+}
+interface MockUser {
+  id: string;
+  role: Role;
+  name: string;
+  email: string;
+  center_id: string;
+  active: boolean;
+  last_login_at: string | null;
+  /** Yalnız velide: v4'te bir velinin tek öğrencisi vardır. */
+  student_id: string | null;
+  /** Yalnız velide: ön tanıma. */
   profile: Profile | null;
 }
 interface MockStudent {
   id: string;
   label: string;
-  invite_code: string;
-  visible: boolean;
+  teacher_id: string;
+  center_id: string;
+}
+interface MockInvite {
+  id: string;
+  token: string;
+  kind: InviteKind;
+  email: string;
+  center_id: string;
+  inviter_id: string | null;
+  student_id: string | null;
+  status: InviteStatus;
+  created_at: string;
+  expires_at: string;
+}
+interface MockCode {
+  email: string;
+  code: string;
+  expires_at: number;
+  failures: number;
+  used: boolean;
 }
 interface MockAnalysis {
   id: string;
@@ -83,19 +128,25 @@ interface MockPlan extends Plan {
 }
 type MockAttempt = Attempt;
 interface MockDb {
-  v: 2;
+  v: 3;
   seq: number;
-  session: { role: Role; parent_id: string | null; expires_at: number } | null;
+  session: { user_id: string; role: Role; expires_at: number } | null;
+  centers: MockCenter[];
+  users: MockUser[];
   students: MockStudent[];
-  parents: MockParent[];
+  invites: MockInvite[];
+  codes: MockCode[];
+  /** Adres başına kod isteği zamanları (hız sınırı). */
+  code_requests: Record<string, number[]>;
+  outbox: OutboxMail[];
   analyses: MockAnalysis[];
   plans: MockPlan[];
   attempts: MockAttempt[];
   notes: Note[];
 }
 
-// v2: ikinci öğrenci (Ela) ve Attempt.student_id. Eski v1 kayıtları yeniden kurulur.
-const STORAGE_KEY = 'ols_mock_db_v2';
+// v3: e-postalı giriş (sözleşme v4). Eski kayıtlar yeniden kurulur.
+const STORAGE_KEY = 'ols_mock_db_v3';
 
 function buildProfile(answers: Record<string, string>, completedAt: string): Profile {
   const summary: string[] = [];
@@ -106,24 +157,51 @@ function buildProfile(answers: Record<string, string>, completedAt: string): Pro
   return { age_band: answers.q_age_band ?? null, answers: { ...answers }, summary, completed_at: completedAt };
 }
 
+const user = (u: Partial<MockUser> & Pick<MockUser, 'id' | 'role' | 'name' | 'email' | 'center_id'>): MockUser => ({
+  active: true,
+  last_login_at: null,
+  student_id: null,
+  profile: null,
+  ...u,
+});
+
 function seed(): MockDb {
   const now = new Date().toISOString();
+  const otherPlan: MockPlan = {
+    id: 'pl_other',
+    student_id: 's_other',
+    goal_id: 'g_instruction',
+    goal_title: 'Tek adımlı yönerge',
+    goal_reason: 'Bu malzemelerle yapılabilecek alan bu.',
+    method_id: 'meth_instr_give',
+    method_title: 'Ver yönergesi',
+    method_version: 1,
+    duration_min: 5,
+    support_level: 'modeling_allowed',
+    reason: '',
+    materials: [{ id: 'm_ball', label: 'Top' }],
+    steps: ['Test adımı.'],
+    source: 'mock',
+    created_at: now,
+  };
   return {
-    v: 2,
+    v: 3,
     seq: 1,
     session: null,
-    students: [
-      { id: 's_demo', label: 'Deniz', invite_code: MOCK_CODES.invite, visible: true },
-      // Hazır velisi ve denemesi yok; demoda QR ile canlı kayıt bu öğrenciyle gösterilir.
-      { id: 's_demo2', label: 'Ela', invite_code: MOCK_CODES.invite2, visible: true },
-      { id: 's_other', label: 'Test', invite_code: '__no_invite__', visible: false },
+    centers: [
+      { id: 'c_demo', name: 'Demo Rehabilitasyon Merkezi' },
+      { id: 'c_other', name: 'Diğer Merkez' },
     ],
-    parents: [
-      {
+    users: [
+      user({ id: 'u_admin', role: 'admin', name: 'Merkez Yöneticisi', email: SEED_EMAILS.admin, center_id: 'c_demo' }),
+      user({ id: 't_demo', role: 'teacher', name: 'Elif Hanım', email: SEED_EMAILS.teacher, center_id: 'c_demo' }),
+      user({
         id: 'p_demo',
+        role: 'parent',
         name: 'Ayşe Hanım',
+        email: SEED_EMAILS.parent,
+        center_id: 'c_demo',
         student_id: 's_demo',
-        access_code: MOCK_CODES.parent,
         // Her iki hedef de önerilir (sometimes / not_yet), destek modeling_allowed.
         profile: buildProfile(
           {
@@ -137,12 +215,41 @@ function seed(): MockDb {
           },
           now,
         ),
-      },
-      { id: 'p_other', name: 'Test', student_id: 's_other', access_code: '__no_code__', profile: null },
+      }),
+      // Test seed'i: demo hesaplarından erişilemez.
+      user({ id: 'u_admin_other', role: 'admin', name: 'Diğer Yönetici', email: 'diger-yonetici@demo.test', center_id: 'c_other' }),
+      user({ id: 't_other', role: 'teacher', name: 'Ece Hanım', email: 'diger@demo.test', center_id: 'c_other' }),
     ],
+    students: [
+      { id: 's_demo', label: 'Deniz', teacher_id: 't_demo', center_id: 'c_demo' },
+      // Velisi yok; demoda canlı veli daveti bu öğrenciyle gösterilir.
+      { id: 's_demo2', label: 'Ela', teacher_id: 't_demo', center_id: 'c_demo' },
+      { id: 's_other', label: 'Test', teacher_id: 't_other', center_id: 'c_other' },
+    ],
+    invites: [],
+    codes: [],
+    code_requests: {},
+    outbox: [],
     analyses: [],
-    plans: [],
-    attempts: [],
+    plans: [otherPlan],
+    attempts: [
+      {
+        id: 'at_other',
+        student_id: 's_other',
+        plan_id: 'pl_other',
+        goal_id: otherPlan.goal_id,
+        goal_title: otherPlan.goal_title,
+        method_id: otherPlan.method_id,
+        method_title: otherPlan.method_title,
+        input: 'button',
+        outcome: 'assisted',
+        note: null,
+        observations: [],
+        summary: null,
+        analysis_source: 'parent',
+        created_at: now,
+      },
+    ],
     notes: [],
   };
 }
@@ -164,7 +271,7 @@ function load(): MockDb {
   if (raw) {
     try {
       const db = JSON.parse(raw) as MockDb;
-      if (db.v === 2) return db;
+      if (db.v === 3) return db;
     } catch {
       /* bozuksa yeniden kur */
     }
@@ -182,11 +289,39 @@ function save(db: MockDb) {
 
 export function resetMockDb() {
   const s = storage();
-  if (s) s.removeItem(STORAGE_KEY);
+  if (s) {
+    s.removeItem(STORAGE_KEY);
+    s.removeItem('ols_mock_db_v2');
+  }
   memoryDb = null;
 }
 
+/** Yalnız testler için: mock veritabanını doğrudan okur/değiştirir (ör. iki cihazlı oturumu taklit etmek). */
+export function withMockDb<T>(fn: (db: MockDb) => T): T {
+  const db = load();
+  const r = fn(db);
+  save(db);
+  return r;
+}
+export type { MockDb };
+
 const nextId = (db: MockDb, prefix: string) => `${prefix}_${(db.seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+function randomToken(): string {
+  const bytes = new Uint8Array(32);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function publicOrigin(): string {
+  try {
+    if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') return window.location.origin;
+  } catch {
+    /* yok say */
+  }
+  return 'http://localhost:5173';
+}
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -195,10 +330,11 @@ class HttpError {
     readonly status: number,
     readonly code: string,
     readonly message: string,
+    readonly retryAfter?: number,
   ) {}
 }
-const fail = (status: number, code: string, message: string): never => {
-  throw new HttpError(status, code, message);
+const fail = (status: number, code: string, message: string, retryAfter?: number): never => {
+  throw new HttpError(status, code, message, retryAfter);
 };
 const ok = (status: number, body: unknown): TransportResponse => ({ status, body });
 // Gerçekçi bekleme: istek sürerken kilitlenen düğmeler görünür olsun. Testte bekleme yok.
@@ -208,36 +344,133 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const obj = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : fail(422, 'VALIDATION_ERROR', 'İstek gövdesi geçersiz.');
 
-function requireSession(db: MockDb): NonNullable<MockDb['session']> {
+/** E-posta küçük harfe çevrilip boşlukları kırpılarak saklanır ve eşlenir. */
+export const normalizeEmail = (v: string) => v.trim().toLowerCase();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function emailField(b: Record<string, unknown>): string {
+  const email = isStr(b.email) ? normalizeEmail(b.email) : '';
+  if (!email || email.length > 254 || !EMAIL_RE.test(email)) fail(422, 'VALIDATION_ERROR', 'Geçerli bir e-posta adresi girin.');
+  return email;
+}
+
+const unauthenticated = (): never => fail(401, 'UNAUTHENTICATED', 'Oturum süresi doldu, lütfen yeniden giriş yapın.');
+
+function requireUser(db: MockDb): MockUser {
   const s = db.session;
   if (!s || s.expires_at < Date.now()) {
     if (s) {
       db.session = null;
       save(db);
     }
-    return fail(401, 'UNAUTHENTICATED', 'Oturum süresi doldu, lütfen yeniden giriş yapın.');
+    return unauthenticated();
   }
-  return s;
+  const u = db.users.find((x) => x.id === s.user_id);
+  // Pasif öğretmen ya da çıkarılan velinin oturumu anında geçersizdir.
+  if (!u || !u.active || (u.role === 'parent' && !u.student_id)) {
+    db.session = null;
+    save(db);
+    return unauthenticated();
+  }
+  return u;
 }
 
-function requireParent(db: MockDb, allowIncomplete = false): MockParent {
-  const s = requireSession(db);
-  if (s.role !== 'parent') fail(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok.');
-  const p = db.parents.find((x) => x.id === s.parent_id);
-  if (!p) return fail(401, 'UNAUTHENTICATED', 'Oturum bulunamadı.');
+function requireRole(db: MockDb, role: Role): MockUser {
+  const u = requireUser(db);
+  if (u.role !== role) fail(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok.');
+  return u;
+}
+
+function requireParent(db: MockDb, allowIncomplete = false): MockUser & { student_id: string } {
+  const p = requireRole(db, 'parent') as MockUser & { student_id: string };
   if (!allowIncomplete && !p.profile) fail(403, 'ONBOARDING_REQUIRED', 'Önce kısa tanışma formunu doldurun.');
   return p;
 }
 
-function requireTeacher(db: MockDb) {
-  const s = requireSession(db);
-  if (s.role !== 'teacher') fail(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok.');
+function startSession(db: MockDb, u: MockUser) {
+  u.last_login_at = new Date().toISOString();
+  db.session = {
+    user_id: u.id,
+    role: u.role,
+    expires_at: Date.now() + (u.role === 'parent' ? PARENT_SESSION_MS : STAFF_SESSION_MS),
+  };
+}
+
+const centerName = (db: MockDb, id: string) => db.centers.find((c) => c.id === id)?.name ?? '';
+
+/** Adres aktif bir hesaba ya da (çıkarılmamış) veliye ait mi? */
+const accountByEmail = (db: MockDb, email: string) => db.users.find((u) => u.email === email);
+
+function sendMail(db: MockDb, mail: Omit<OutboxMail, 'created_at'>) {
+  db.outbox.push({ ...mail, created_at: new Date().toISOString() });
+  if (db.outbox.length > OUTBOX_LIMIT) db.outbox.splice(0, db.outbox.length - OUTBOX_LIMIT);
+}
+
+function expireInvites(db: MockDb) {
+  const now = Date.now();
+  for (const i of db.invites) if (i.status === 'pending' && Date.parse(i.expires_at) < now) i.status = 'expired';
+}
+
+const inviteLink = (token: string) => `${publicOrigin()}/davet/${token}`;
+
+function publicInvite(i: MockInvite, withLink = false): Invite {
+  return {
+    id: i.id,
+    kind: i.kind,
+    email: i.email,
+    student_id: i.student_id,
+    status: i.status,
+    created_at: i.created_at,
+    expires_at: i.expires_at,
+    link: withLink ? inviteLink(i.token) : null,
+  };
+}
+
+/** Yeni davet: adres başka hesaptaysa 409; aynı adrese bekleyen davet iptal edilir. */
+function createInvite(
+  db: MockDb,
+  inviter: MockUser,
+  kind: InviteKind,
+  email: string,
+  student: MockStudent | null,
+): MockInvite {
+  if (accountByEmail(db, email)) fail(409, 'EMAIL_IN_USE', 'Bu adres başka bir hesapta kullanılıyor.');
+  expireInvites(db);
+  for (const i of db.invites) if (i.status === 'pending' && i.email === email) i.status = 'revoked';
+  const now = Date.now();
+  const inv: MockInvite = {
+    id: nextId(db, 'inv'),
+    token: randomToken(),
+    kind,
+    email,
+    center_id: inviter.center_id,
+    inviter_id: inviter.id,
+    student_id: student?.id ?? null,
+    status: 'pending',
+    created_at: new Date(now).toISOString(),
+    expires_at: new Date(now + INVITE_TTL_MS).toISOString(),
+  };
+  db.invites.push(inv);
+  const subject =
+    kind === 'parent'
+      ? `${inviter.name} sizi ${student?.label ?? ''} için OneLittleStep'e davet etti`
+      : kind === 'teacher'
+        ? `${centerName(db, inviter.center_id)} sizi OneLittleStep'e öğretmen olarak davet etti`
+        : `${centerName(db, inviter.center_id)} yönetimine davet edildiniz`;
+  sendMail(db, { to: email, subject, kind: `${kind}_invite`, code: null, link: inviteLink(inv.token) });
+  return inv;
+}
+
+function findPendingInvite(db: MockDb, token: string): MockInvite {
+  expireInvites(db);
+  const inv = db.invites.find((i) => i.token === token && i.status === 'pending');
+  return inv ?? fail(404, 'INVITE_INVALID', 'Bu davet geçersiz ya da süresi dolmuş.');
 }
 
 /** Öğrencinin profili: o öğrenciye bağlı velilerin en son doldurduğu ön tanıma. */
 function studentProfile(db: MockDb, studentId: string): Profile | null {
-  const profiles = db.parents
-    .filter((p) => p.student_id === studentId && p.profile)
+  const profiles = db.users
+    .filter((p) => p.role === 'parent' && p.student_id === studentId && p.profile)
     .map((p) => p.profile as Profile)
     .sort((a, b) => Date.parse(b.completed_at) - Date.parse(a.completed_at));
   return profiles[0] ?? null;
@@ -264,6 +497,28 @@ const weekReport = (db: MockDb, studentId: string): WeekReport => buildWeekRepor
 
 const publicPlan = ({ student_id: _s, ...p }: MockPlan): Plan => p;
 
+function teacherStudent(db: MockDb, s: MockStudent): Student {
+  expireInvites(db);
+  return {
+    id: s.id,
+    label: s.label,
+    parents: db.users
+      .filter((u) => u.role === 'parent' && u.student_id === s.id && u.active)
+      .map((u) => ({ id: u.id, name: u.name, email: u.email })),
+    invites: db.invites
+      .filter((i) => i.kind === 'parent' && i.student_id === s.id && i.status === 'pending')
+      .map((i) => publicInvite(i)),
+    profile: studentProfile(db, s.id),
+    week_report: weekReport(db, s.id),
+  };
+}
+
+/** Öğretmenin kendi öğrencisi; başkasınınki 404 ile gizlenir. */
+function ownStudent(db: MockDb, teacher: MockUser, id: string): MockStudent {
+  const s = db.students.find((x) => x.id === id && x.teacher_id === teacher.id);
+  return s ?? fail(404, 'NOT_FOUND', 'Öğrenci bulunamadı.');
+}
+
 function fileName(f: File | string | null): string {
   if (f && typeof f !== 'string') return f.name || '';
   return '';
@@ -271,55 +526,175 @@ function fileName(f: File | string | null): string {
 
 // ---------------------------------------------------------------- uç noktalar
 
-type Handler = (db: MockDb, req: TransportRequest) => Promise<TransportResponse> | TransportResponse;
+type Params = Record<string, string>;
+type Handler = (db: MockDb, req: TransportRequest, params: Params) => Promise<TransportResponse> | TransportResponse;
 
 const routes: Record<string, Handler> = {
-  'GET /health': () => ok(200, { status: 'ok', mode: 'mock' }),
+  'GET /health': () => ok(200, { status: 'ok', mode: 'mock', demo_mode: MOCK_DEMO_MODE }),
 
-  'POST /session': async (db, req) => {
+  // ---- giriş, davet ve oturum
+
+  'POST /auth/request-code': async (db, req) => {
     await sleep(350);
-    const b = obj(req.json);
-    const role = b.role;
-    const code = isStr(b.access_code) ? b.access_code.trim() : '';
-    if (role !== 'teacher' && role !== 'parent') fail(422, 'VALIDATION_ERROR', 'Rol geçersiz.');
-    if (!code) fail(422, 'VALIDATION_ERROR', 'Erişim kodu gerekli.');
-    if (role === 'teacher') {
-      if (code !== MOCK_CODES.teacher) fail(401, 'INVALID_ACCESS_CODE', 'Erişim kodu hatalı.');
-      db.session = { role: 'teacher', parent_id: null, expires_at: Date.now() + TEACHER_SESSION_MS };
-    } else {
-      const p = db.parents.find((x) => x.access_code === code);
-      if (!p) return fail(401, 'INVALID_ACCESS_CODE', 'Giriş kodu hatalı.');
-      db.session = { role: 'parent', parent_id: p.id, expires_at: Date.now() + PARENT_SESSION_MS };
+    const email = emailField(obj(req.json));
+    const now = Date.now();
+    const recent = (db.code_requests[email] ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+    if (recent.length >= RATE_MAX_CODES) {
+      const retry = Math.max(1, Math.ceil((recent[0] + RATE_WINDOW_MS - now) / 1000));
+      fail(429, 'RATE_LIMITED', 'Çok fazla deneme, biraz sonra tekrar deneyin.', retry);
+    }
+    recent.push(now);
+    db.code_requests[email] = recent;
+    const u = accountByEmail(db, email);
+    // Kayıtlı olmayan adres belli edilmez: yanıt her durumda 202.
+    if (u && u.active) {
+      db.codes = db.codes.filter((c) => c.email !== email); // yeni kod eskisini geçersiz kılar
+      db.codes.push({ email, code: MOCK_LOGIN_CODE, expires_at: now + CODE_TTL_MS, failures: 0, used: false });
+      sendMail(db, {
+        to: email,
+        subject: 'OneLittleStep giriş kodunuz',
+        kind: 'login_code',
+        code: MOCK_LOGIN_CODE,
+        link: null,
+      });
     }
     save(db);
-    return ok(200, { role });
+    return ok(202, { ok: true });
+  },
+
+  'POST /auth/verify-code': async (db, req) => {
+    await sleep(350);
+    const b = obj(req.json);
+    const email = emailField(b);
+    const code = isStr(b.code) ? b.code.trim() : '';
+    if (!/^\d{6}$/.test(code)) fail(422, 'VALIDATION_ERROR', 'Kod 6 haneli olmalı.');
+    const invalid = () => fail(401, 'INVALID_CODE', 'Kod hatalı ya da süresi dolmuş.');
+    const entry = db.codes.find((c) => c.email === email);
+    if (!entry || entry.used || entry.expires_at < Date.now() || entry.failures >= CODE_MAX_FAILURES) return invalid();
+    if (entry.code !== code) {
+      entry.failures++;
+      save(db);
+      return invalid();
+    }
+    const u = accountByEmail(db, email);
+    if (!u || !u.active) return invalid();
+    entry.used = true;
+    startSession(db, u);
+    save(db);
+    return ok(200, { role: u.role, name: u.name });
+  },
+
+  'POST /auth/demo': async (db, req) => {
+    if (!MOCK_DEMO_MODE) fail(404, 'NOT_FOUND', 'Bulunamadı.');
+    await sleep(250);
+    const account = obj(req.json).account;
+    if (account !== 'admin' && account !== 'teacher' && account !== 'parent') return fail(422, 'VALIDATION_ERROR', 'Hesap geçersiz.');
+    const u = accountByEmail(db, SEED_EMAILS[account]);
+    if (!u || !u.active) return fail(404, 'NOT_FOUND', 'Demo hesabı bulunamadı.');
+    startSession(db, u);
+    save(db);
+    return ok(200, { role: u.role, name: u.name });
+  },
+
+  'GET /session': (db) => {
+    const u = requireUser(db);
+    return ok(200, { role: u.role, name: u.name, email: u.email });
   },
 
   'DELETE /session': (db) => {
-    requireSession(db);
+    requireUser(db);
     db.session = null;
     save(db);
     return ok(204, null);
   },
 
-  'POST /parent/register': async (db, req) => {
-    await sleep(400);
-    const b = obj(req.json);
-    const invite = isStr(b.invite_code) ? b.invite_code.trim() : '';
-    const name = isStr(b.parent_name) ? b.parent_name.trim() : '';
-    if (!invite) fail(422, 'VALIDATION_ERROR', 'Davet kodu gerekli.');
-    if (!name || name.length > 80) fail(422, 'VALIDATION_ERROR', 'Adınızı girin (en fazla 80 karakter).');
-    const student = db.students.find((s) => s.visible && s.invite_code.toLowerCase() === invite.toLowerCase());
-    if (!student) return fail(401, 'INVALID_INVITE_CODE', 'Davet kodu geçersiz.');
-    let code: string;
-    do code = String(Math.floor(100000 + Math.random() * 900000));
-    while (db.parents.some((p) => p.access_code === code));
-    const parent: MockParent = { id: nextId(db, 'p'), name, student_id: student.id, access_code: code, profile: null };
-    db.parents.push(parent);
-    db.session = { role: 'parent', parent_id: parent.id, expires_at: Date.now() + PARENT_SESSION_MS };
+  'GET /invites/:token': (db, _req, { token }) => {
+    const inv = findPendingInvite(db, token);
     save(db);
-    return ok(201, { role: 'parent', access_code: code });
+    const inviter = db.users.find((u) => u.id === inv.inviter_id);
+    const student = inv.student_id ? db.students.find((s) => s.id === inv.student_id) : null;
+    return ok(200, {
+      kind: inv.kind,
+      inviter_name: inviter?.name ?? centerName(db, inv.center_id),
+      center_name: centerName(db, inv.center_id),
+      student_label: inv.kind === 'parent' ? (student?.label ?? null) : null,
+      email: inv.email,
+    });
   },
+
+  'POST /invites/:token/accept': async (db, req, { token }) => {
+    await sleep(400);
+    const inv = findPendingInvite(db, token);
+    const raw = obj(req.json).name;
+    const name = isStr(raw) ? raw.trim() : '';
+    if (!name || name.length > 80) fail(422, 'VALIDATION_ERROR', 'Adınızı girin (en fazla 80 karakter).');
+    if (accountByEmail(db, inv.email)) fail(409, 'EMAIL_IN_USE', 'Bu adres başka bir hesapta kullanılıyor.');
+    const u = user({
+      id: nextId(db, inv.kind === 'parent' ? 'p' : inv.kind === 'teacher' ? 't' : 'u'),
+      role: inv.kind,
+      name,
+      email: inv.email,
+      center_id: inv.center_id,
+      student_id: inv.kind === 'parent' ? inv.student_id : null,
+    });
+    db.users.push(u);
+    inv.status = 'accepted';
+    startSession(db, u);
+    save(db);
+    return ok(201, { role: u.role, name: u.name });
+  },
+
+  'GET /test/outbox': (db) => ok(200, { mails: db.outbox.slice(-OUTBOX_LIMIT) }),
+
+  // ---- yönetici
+
+  'GET /admin/teachers': (db) => {
+    const admin = requireRole(db, 'admin');
+    expireInvites(db);
+    const teachers: Teacher[] = db.users
+      .filter((u) => u.role === 'teacher' && u.center_id === admin.center_id && u.active)
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        student_count: db.students.filter((s) => s.teacher_id === u.id).length,
+        last_login_at: u.last_login_at,
+      }));
+    const invites = db.invites
+      .filter((i) => i.kind === 'teacher' && i.center_id === admin.center_id && i.status === 'pending')
+      .map((i) => publicInvite(i));
+    save(db);
+    return ok(200, { center_name: centerName(db, admin.center_id), teachers, invites });
+  },
+
+  'POST /admin/invites': async (db, req) => {
+    const admin = requireRole(db, 'admin');
+    await sleep(400);
+    const email = emailField(obj(req.json));
+    const inv = createInvite(db, admin, 'teacher', email, null);
+    save(db);
+    return ok(201, publicInvite(inv, true));
+  },
+
+  'DELETE /admin/invites/:id': (db, _req, { id }) => {
+    const admin = requireRole(db, 'admin');
+    const inv = db.invites.find((i) => i.id === id && i.kind === 'teacher' && i.center_id === admin.center_id && i.status === 'pending');
+    if (!inv) return fail(404, 'NOT_FOUND', 'Davet bulunamadı.');
+    inv.status = 'revoked';
+    save(db);
+    return ok(204, null);
+  },
+
+  'DELETE /admin/teachers/:id': (db, _req, { id }) => {
+    const admin = requireRole(db, 'admin');
+    const t = db.users.find((u) => u.id === id && u.role === 'teacher' && u.center_id === admin.center_id && u.active);
+    if (!t) return fail(404, 'NOT_FOUND', 'Öğretmen bulunamadı.');
+    t.active = false; // öğrencileri işletmede kalır
+    save(db);
+    return ok(204, null);
+  },
+
+  // ---- veli
 
   'GET /parent/onboarding': (db) => {
     const p = requireParent(db, true);
@@ -355,6 +730,7 @@ const routes: Record<string, Handler> = {
   'GET /parent/home': (db) => {
     const p = requireParent(db, true);
     const student = db.students.find((s) => s.id === p.student_id)!;
+    const teacher = db.users.find((u) => u.id === student.teacher_id);
     const profile = studentProfile(db, student.id);
     const goals = goalsFor(profile).sort((a, b) => Number(b.suggested) - Number(a.suggested));
     const notes = db.notes
@@ -363,8 +739,8 @@ const routes: Record<string, Handler> = {
     const home: ParentHome = {
       parent_name: p.name,
       student: { id: student.id, label: student.label },
-      teacher_name: 'Elif Hanım',
-      center_name: 'Demo Rehabilitasyon Merkezi',
+      teacher_name: teacher?.name ?? '',
+      center_name: centerName(db, student.center_id),
       onboarding_completed: !!p.profile,
       age_band: profile?.age_band ?? null,
       goals,
@@ -557,21 +933,17 @@ const routes: Record<string, Handler> = {
     return ok(201, attempt);
   },
 
+  // ---- öğretmen
+
   'GET /teacher/dashboard': (db) => {
-    requireTeacher(db);
-    const students: Student[] = db.students
-      .filter((s) => s.visible)
-      .map((s) => ({
-        id: s.id,
-        label: s.label,
-        invite_code: s.invite_code,
-        profile: studentProfile(db, s.id),
-        week_report: weekReport(db, s.id),
-      }));
+    const t = requireRole(db, 'teacher');
+    const own = db.students.filter((s) => s.teacher_id === t.id);
+    const students: Student[] = own.map((s) => teacherStudent(db, s));
     const ids = new Set(students.map((s) => s.id));
+    save(db);
     return ok(200, {
-      teacher_name: 'Elif Hanım',
-      center_name: 'Demo Rehabilitasyon Merkezi',
+      teacher_name: t.name,
+      center_name: centerName(db, t.center_id),
       students,
       attempts: db.attempts
         .filter((a) => ids.has(a.student_id))
@@ -582,15 +954,58 @@ const routes: Record<string, Handler> = {
     });
   },
 
+  'POST /teacher/students': async (db, req) => {
+    const t = requireRole(db, 'teacher');
+    await sleep(350);
+    const b = obj(req.json);
+    const label = isStr(b.label) ? b.label.trim() : '';
+    if (!label || label.length > 40) fail(422, 'VALIDATION_ERROR', 'Öğrenci adı 1–40 karakter olmalı.');
+    const s: MockStudent = { id: nextId(db, 's'), label, teacher_id: t.id, center_id: t.center_id };
+    db.students.push(s);
+    save(db);
+    return ok(201, teacherStudent(db, s));
+  },
+
+  'POST /teacher/students/:id/invites': async (db, req, { id }) => {
+    const t = requireRole(db, 'teacher');
+    const s = ownStudent(db, t, id);
+    await sleep(400);
+    const email = emailField(obj(req.json));
+    const inv = createInvite(db, t, 'parent', email, s);
+    save(db);
+    return ok(201, publicInvite(inv, true));
+  },
+
+  'DELETE /teacher/invites/:id': (db, _req, { id }) => {
+    const t = requireRole(db, 'teacher');
+    const own = new Set(db.students.filter((s) => s.teacher_id === t.id).map((s) => s.id));
+    const inv = db.invites.find((i) => i.id === id && i.kind === 'parent' && i.status === 'pending' && i.student_id && own.has(i.student_id));
+    if (!inv) return fail(404, 'NOT_FOUND', 'Davet bulunamadı.');
+    inv.status = 'revoked';
+    save(db);
+    return ok(204, null);
+  },
+
+  'DELETE /teacher/students/:id/parents/:parent_id': (db, _req, { id, parent_id }) => {
+    const t = requireRole(db, 'teacher');
+    const s = ownStudent(db, t, id);
+    const idx = db.users.findIndex((u) => u.id === parent_id && u.role === 'parent' && u.student_id === s.id);
+    if (idx < 0) return fail(404, 'NOT_FOUND', 'Veli bulunamadı.');
+    // Velinin erişimi ve oturumları anında kapanır; adres yeniden davet edilebilir.
+    db.users.splice(idx, 1);
+    if (db.session?.user_id === parent_id) db.session = null;
+    save(db);
+    return ok(204, null);
+  },
+
   'POST /teacher/notes': async (db, req) => {
-    requireTeacher(db);
+    const t = requireRole(db, 'teacher');
     await sleep(350);
     const b = obj(req.json);
     const text = isStr(b.text) ? b.text.trim() : '';
     if (!isStr(b.student_id)) fail(422, 'VALIDATION_ERROR', 'student_id gerekli.');
     if (!text || text.length > 500) fail(422, 'VALIDATION_ERROR', 'Not 1–500 karakter olmalı.');
-    const student = db.students.find((s) => s.id === b.student_id && s.visible);
-    if (!student) return fail(404, 'NOT_FOUND', 'Öğrenci bulunamadı.');
+    const student = ownStudent(db, t, b.student_id as string);
     const note: Note = { id: nextId(db, 'n'), student_id: student.id, text, created_at: new Date().toISOString() };
     db.notes.push(note);
     save(db);
@@ -598,14 +1013,44 @@ const routes: Record<string, Handler> = {
   },
 };
 
+/** "METHOD /a/:x/b" kalıplarını yolla eşler. */
+function match(method: string, path: string): { handler: Handler; params: Params } | null {
+  const exact = routes[`${method} ${path}`];
+  if (exact) return { handler: exact, params: {} };
+  const parts = path.split('/');
+  for (const [key, handler] of Object.entries(routes)) {
+    const [m, pattern] = key.split(' ');
+    if (m !== method || !pattern.includes(':')) continue;
+    const pp = pattern.split('/');
+    if (pp.length !== parts.length) continue;
+    const params: Params = {};
+    let okMatch = true;
+    for (let i = 0; i < pp.length; i++) {
+      if (pp[i].startsWith(':')) {
+        if (!parts[i]) {
+          okMatch = false;
+          break;
+        }
+        params[pp[i].slice(1)] = decodeURIComponent(parts[i]);
+      } else if (pp[i] !== parts[i]) {
+        okMatch = false;
+        break;
+      }
+    }
+    if (okMatch) return { handler, params };
+  }
+  return null;
+}
+
 export async function handle(req: TransportRequest): Promise<TransportResponse> {
   await sleep(120);
-  const handler = routes[`${req.method} ${req.path}`];
-  if (!handler) return ok(404, { error: { code: 'NOT_FOUND', message: 'Bulunamadı.' } });
+  const m = match(req.method, req.path);
+  if (!m) return ok(404, { error: { code: 'NOT_FOUND', message: 'Bulunamadı.' } });
   try {
-    return await handler(load(), req);
+    return await m.handler(load(), req, m.params);
   } catch (e) {
-    if (e instanceof HttpError) return ok(e.status, { error: { code: e.code, message: e.message } });
+    if (e instanceof HttpError)
+      return { status: e.status, body: { error: { code: e.code, message: e.message } }, retryAfter: e.retryAfter };
     throw e;
   }
 }
