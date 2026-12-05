@@ -22,18 +22,6 @@ import httpx
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-DEFAULT_CODES = {
-    "TEACHER_CODE": "246810",
-    "PARENT_CODE": "135790",
-    "INVITE_CODE": "DENIZ2026",
-    "INVITE_CODE_2": "ELA2026",  # v3.1 çok öğrenci: s_demo2 ("Ela")
-}
-
-
-def env_code(name: str) -> str:
-    return os.environ.get("QA_" + name) or os.environ.get(name) or DEFAULT_CODES[name]
-
-
 def backend_dir() -> Path:
     return Path(os.environ.get("QA_BACKEND_DIR") or (REPO_ROOT / "backend")).resolve()
 
@@ -82,8 +70,6 @@ class Server:
                 "PYTHONUNBUFFERED": "1",
             }
         )
-        for k in DEFAULT_CODES:
-            self.env[k] = env_code(k)
         if extra_env:
             self.env.update(extra_env)
         self.proc: Optional[subprocess.Popen] = None

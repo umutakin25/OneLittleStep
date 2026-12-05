@@ -2,6 +2,19 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 11 · v5.3 hazırlık, main @ `20b010f`: `qa/v53` (2026-12-05)
+
+`main` @ `20b010f` (v5.3 dokümanları; backend v5.2 `baf144b` main'de, **backend v5.3 henüz yok**).
+
+| Adım | Sonuç |
+|---|---|
+| `pytest -q` (qa: api + e2e, mock) | **241 geçti, 0 kaldı, 1 xfail (S-1)** |
+
+- **`qa/README.md` v4 girişe göre güncellendi:** sabit kodlar (`246810`, `135790`, `DENIZ2026`) ve `--parent-code` kaldırıldı; `/auth/demo`, `/test/outbox`, davetle veli, demo hesapları; macOS komutları; `open_`/`gen_` fikstürleri; canlı prova komutları (`--v5-plans`, `--v5-note`, `--pencil`, `--login email`).
+- `lib/server.py`: backend'in artık okumadığı `TEACHER_CODE`/`PARENT_CODE`/`INVITE_CODE*` ortam değişkenleri kaldırıldı.
+- **`tools/live_probe.py` v5.3 denetimleri:** 8 planda yaklaşım ölçütü ≥ 4; **V5-1**: `g_matching` ya da "aynısı" geçen planda `pair` ya da adı aynı iki malzeme yoksa sorun; **V5-2**: "içine/kutuya koy" geçen planda boyutlar eşitse ya da büyük nesne kalem kutusuna konuyorsa sorun, boyut yoksa "elle bak"; adaylarda `size` yazdırılır; renk notu testinde adaylarda iki renk yoksa uyarı. Canlı prova 4'teki iki tuhaf etkinlikle sınandı: ikisi de yakalandı; kase (medium) + kaşık (small) "içine koy" temiz geçti.
+- **Canlı v5.3 provası bekliyor:** backend v5.3 canlıya çıkınca kırmızı + mavi malzemeli masayla renk notu, 8 plan (≥ 4 yaklaşım, V5-1 ve V5-2 yok).
+
 ## Canlı prova 4 · v5 / v5.1, app.onelittlestep.app (2026-12-05) · **live**
 
 Sunucu: Eyüphan'ın canlı sunucusu `https://app.onelittlestep.app`, `health`: `mode: live`, `demo_mode: true`, main @ `78653d1` (#21, #22). Giriş `/auth/demo`. Komut: `tools/live_probe.py --photo … --pencil | --v5-plans 8 | --v5-note`. Masa: Canlı prova 3'teki gerçek masa (kırmızı defter, kapalı şeffaf kalem kutusu, kapaklı plastik su bardağı, şarj adaptörü, kulaklık); istenen sahne masası değil. Gerçek fotoğraflar repoya eklenmedi.
