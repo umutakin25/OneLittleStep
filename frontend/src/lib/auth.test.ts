@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../api/client';
 import { homePath } from '../state/session';
 import {
+  deactivateMessage,
   EMAIL_IN_USE_MESSAGE,
   INVALID_CODE_MESSAGE,
   INVITE_INVALID_MESSAGE,
@@ -48,6 +49,10 @@ describe('02 · Davet', () => {
       'Demo Rehabilitasyon Merkezi sizi öğretmen olarak davet etti',
     );
     expect(inviteTitle({ ...base, kind: 'admin', student_label: null })).toBe('Demo Rehabilitasyon Merkezi yönetimine davet edildiniz');
+  });
+
+  it('14 · Erişimi kapat onay metni', () => {
+    expect(deactivateMessage('Elif Hanım')).toBe('Elif Hanım artık giriş yapamayacak. Öğrencileri merkezde kalır.');
   });
 
   it('hata mesajları: 409 EMAIL_IN_USE, 404 INVITE_INVALID', () => {

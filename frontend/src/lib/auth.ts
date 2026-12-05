@@ -35,6 +35,11 @@ export function inviteTitle(info: InviteInfo): string {
   return `${info.center_name} yönetimine davet edildiniz`;
 }
 
+/** 14 · "Erişimi kapat" onay metni. */
+export function deactivateMessage(name: string): string {
+  return `${name} artık giriş yapamayacak. Öğrencileri merkezde kalır.`;
+}
+
 /** Davet işlemlerindeki hata mesajı (409 EMAIL_IN_USE, 404 INVITE_INVALID). */
 export function inviteErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {

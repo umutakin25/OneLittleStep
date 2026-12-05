@@ -108,7 +108,9 @@ export default function InvitePage() {
       <header className="auth-header">
         <Brand size={48} />
       </header>
-      <Illustration kind="done" size={110} />
+      <div className="center">
+        <Illustration kind="done" size={110} />
+      </div>
       <h1 className="center">{inviteTitle(info)}</h1>
       <form className="form" onSubmit={submit} noValidate>
         <label htmlFor="invite-email" className="field-label">

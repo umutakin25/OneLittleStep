@@ -167,6 +167,10 @@ ol {
 .auth-header {
   margin-bottom: 12px;
 }
+.input[readonly] {
+  background: #f4f8fc;
+  color: var(--text-2);
+}
 .auth-links {
   display: flex;
   flex-wrap: wrap;
