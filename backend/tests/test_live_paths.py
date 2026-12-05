@@ -186,13 +186,14 @@ def test_client_enforces_total_deadline(tmp_path, monkeypatch):
 
 
 def test_stage_budgets(tmp_path):
-    """Glimmer toplam 20 sn, Spark toplam 12 sn."""
+    """Glimmer toplam 20 sn, Spark toplam 12 sn, Spark etkinlik üretimi 16 sn (v5.2)."""
     from app.ai.client import OpenRouterClient
 
     client = OpenRouterClient(make_settings(tmp_path))
     assert client.budget_for("glimmer") == client.budget_for("probe_glimmer") == 20.0
     assert client.budget_for("spark_plan") == client.budget_for("spark_note") == 12.0
     assert client.budget_for("probe_spark") == 12.0
+    assert client.budget_for("spark_generate") == 16.0
     client.close()
 
 

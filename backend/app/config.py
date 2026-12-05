@@ -64,6 +64,7 @@ class Settings:
     rate_limit_per_min: int = 20
     glimmer_timeout_s: float = 20.0  # Glimmer çağrısının toplam süre bütçesi
     spark_timeout_s: float = 12.0  # Spark çağrılarının toplam süre bütçesi
+    spark_generate_timeout_s: float = 16.0  # v5.2: Spark etkinlik üretimi çağrısı (canlı ölçümden)
     openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions"
     reasoning_effort: str = "low"
 

@@ -66,9 +66,11 @@ class OpenRouterClient:
         self._http.close()
 
     def budget_for(self, stage: str) -> float:
-        """Toplam süre bütçesi: Glimmer aşamaları 20 sn, Spark aşamaları 12 sn."""
+        """Toplam süre bütçesi: Glimmer aşamaları 20 sn, Spark etkinlik üretimi 16 sn (v5.2), diğer Spark 12 sn."""
         if "glimmer" in stage:
             return self.settings.glimmer_timeout_s
+        if stage == "spark_generate":
+            return self.settings.spark_generate_timeout_s
         return self.settings.spark_timeout_s
 
     def chat_json(
