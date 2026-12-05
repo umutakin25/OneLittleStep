@@ -26,8 +26,8 @@ def name_pattern(name: str) -> re.Pattern:
     return re.compile(rf"(?<!\w){core}(?:[{_APOS}]?\w+)?(?!\w)", re.UNICODE)
 
 
-def mask_names(text: str, names: list[str]) -> str:
+def mask_names(text: str, names: list[str], mask: str = MASK) -> str:
     for n in names:
         if n and n.strip():
-            text = name_pattern(n).sub(MASK, text)
+            text = name_pattern(n).sub(mask, text)
     return text

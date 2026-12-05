@@ -48,7 +48,8 @@ def week_report(conn: sqlite3.Connection, cat: Catalog, student_id: str, now: da
         "week_start": start_iso,
         "total": len(rows),
         "outcomes": outcomes,
-        "by_goal": list(by_goal.values()),
+        # v5: yalnız bu hafta denemesi olan hedefler, katalog sırasıyla
+        "by_goal": [bg for bg in by_goal.values() if bg["total"] > 0],
         "top_observations": [
             {"code": c, "label": cat.observation_codes[c], "count": n} for c, n in top
         ],

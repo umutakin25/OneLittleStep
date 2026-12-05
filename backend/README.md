@@ -1,6 +1,6 @@
 # OneLittleStep · Backend
 
-FastAPI + SQLite + Pydantic. Ortak API sözleşmesi v4'ü (`/api/v1`) uygular: e-postalı giriş, işletme/öğretmen/veli davetleri. Model çağrıları tek bir OpenRouter istemcisinden geçer: Glimmer (fotoğraf), Spark (plan) ve Spark (not analizi) ayrı fonksiyonlardır.
+FastAPI + SQLite + Pydantic. Ortak API sözleşmesi v5.1'i (`/api/v1`) uygular: e-postalı giriş, işletme/öğretmen/veli davetleri; canlı modda etkinliği Spark yazar. Model çağrıları tek bir OpenRouter istemcisinden geçer: Glimmer (fotoğraf), Spark (etkinlik üretimi) ve Spark (not analizi) ayrı fonksiyonlardır.
 
 Komutlar Windows PowerShell içindir. Hepsi `backend/` dizininde çalıştırılır.
 
@@ -107,6 +107,7 @@ python -m pytest -q
 - `tests/test_rules.py`: uygunluk, deterministik seçim, "Bilinen durumlar" ve "Uyarlama örneği", Spark plan doğrulaması.
 - `tests/test_masking.py`: not maskeleme (büyük/küçük harf, Türkçe İ/ı, ekler: "Deniz'in", "Denizle", "DENİZ'İN").
 - `tests/test_api.py`: mock modda bütün uç noktalar, hata gövdeleri, yetki, idempotency, eşzamanlı kayıt, fotoğraf doğrulama.
+- `tests/test_generator.py`: v5/v5.1 etkinlik üretimi (sahte Spark): hedef uygunluğu ve sırası, denetleyici (yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, emoji, verbal hedefte `model`, renk), yeniden deneme, iki ret ve 20 sn aşımı → fallback, 15 kalıbın Türkçe çıktısı, öğretmen notu (maskeli, son 3), `based_on_note`, Glimmer rengi, hedef rotasyonu, mock `gen_` öneki.
 - `tests/test_auth.py`: v4 kod akışı, hız sınırı, davetler, yetki zinciri, demo girişi, outbox, mail hataları, `create-center`, v3 → v4 taşıma.
 - `tests/test_vision.py`: v3.1 Glimmer kuralları (6 adım), ad doğrulaması, `phrase_acc` yedeği, `open_` mock öneki.
 - `tests/test_live_paths.py`: canlı mod mantığı sahte bir OpenRouter istemcisiyle (dış ağ yok).
@@ -139,8 +140,8 @@ app/
   ai/
     client.py    tek OpenRouter istemcisi
     vision.py    Glimmer + sunucu güvenlik kararı + mock önekleri
-    rules.py     uygunluk, deterministik seçim, Spark çıktı doğrulaması
-    planner.py   Spark plan
+    rules.py     eski kalıp yolu: uygunluk, deterministik seçim (mock ve canlıdaki son çare)
+    generator.py v5 etkinlik üretimi: hedef sırası, Spark, denetleyici, fallback kalıpları, mock gen_
     notes.py     Spark not analizi + mock kuralları
     masking.py   öğrenci adı maskeleme
 content/         sürümlü demo katalog (uzman incelemesinden geçmemiştir)
@@ -152,10 +153,19 @@ content/         sürümlü demo katalog (uzman incelemesinden geçmemiştir)
 - Origin başlığı olmayan yazma istekleri (curl, test istemcileri) kabul edilir; Origin varsa `APP_ORIGIN` listesinde olmalıdır, yoksa 403 `FORBIDDEN`.
 - `analysis_id` başka bir oturumdan ya da hazır olmayan bir analizden gelirse 404 `NOT_FOUND`, süresi geçmişse 409 `STALE_ANALYSIS`.
 - `GET /parent/onboarding` içindeki `answers`, `Profile.answers` ile aynı biçimdedir: `{question_id: value}` (tamamlanmadıysa `{}`).
-- `week_report.by_goal` katalogdaki bütün hedefleri (sıfır olsa da) katalog sırasıyla içerir. `last_activity_at` öğrencinin en son deneme zamanıdır (yoksa `null`).
+- `week_report.by_goal` yalnız bu hafta denemesi olan hedefleri katalog (`goals.v2.json`) sırasıyla içerir (v5). `last_activity_at` öğrencinin en son deneme zamanıdır (yoksa `null`).
 - Ön tanıma veli başınadır. Öğretmen panelindeki `Student.profile`, o öğrencinin en son tamamlanan profilidir.
 - Plan `materials` alanı adımlarda kullanılan malzemelerdir (fazla seçilen malzemeler yok sayılır).
-- Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır.
+- Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır. v5.1: her nesnede `color` (11 renk ya da null); adayın rengi analiz kaydında (`analyses.candidate_colors`) tutulur ve `Material.color` olarak döner. L-3b: "kalem kutusu" ve "kalemlik" anahtar kelime ağından muaftır, tek başına kalem `h_sharp` kalır.
 - `excluded` etiketinde nesne adı yalnız ad doğrulamasından geçerse gösterilir; geçmezse tehlike etiketi ya da "Küçük nesne" / "Boyutu belirsiz nesne" yazılır.
 - Eski veritabanlarına yeni sütunlar ve v4 tabloları başlangıçta otomatik eklenir (`app/db.py::migrate`, `migrate_data`).
 - E-postası başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner. İstisna: hiçbir öğrenciye aktif bağı kalmamış (öğretmenin çıkardığı) velinin adresine veli daveti 201 döner; kabulde aynı hesap yeni öğrenciye bağlanır, adı güncellenir. Ön tanıma velinin o anki öğrencisine aittir: başka bir çocuğa bağlanan veli ön tanımayı yeniden doldurur.
+
+## Etkinlik üretimi (v5 / v5.1)
+
+- **Yalnız `APP_MODE=live`.** Mock yol ve "Bilinen durumlar" değişmez (eski 2 hedef, 5 kalıp); mock'ta v5 için `gen_` fotoğraf öneki vardır (`safe_` adayları, sabit "İçine, dışına" etkinliği; "Başka yöntem dene" → "Benim yaptığımı yap").
+- İçerik: `content/goals.v2.json` (10 hedef; `pair_ok` alanı "bir `pair` ya da 2 malzeme" koşulunu taşır), `content/safety_terms.v1.json` (yasak terimler; `*` ile biten kök, diğerleri tam kelime), `content/fallback_templates.v1.json` (15 kalıp). `methods.v1.json` kalıplarında `approach`, `approach_labels` ve `G_TEACHER_NOTE` var.
+- Akış (`app/ai/generator.py`): uygun hedefler sıralanır (bu haftaki deneme az → `suggested` → katalog) → Spark (`stage=spark_generate`, 12 sn, `temperature` 0.7) hedefi seçip etkinliği yazar → `validate_generated` → ret olursa bir kez daha (mesaja `Previous answer was rejected: <kod>. Fix it.`) → toplam 20 sn → fallback kalıbı → o da tutmazsa eski kalıp yolu. Ret ve fallback sebepleri log'a yalnız kod olarak yazılır (`gen_reject=banned_term`, `gen_fallback=model_timeout`).
+- Spark'a son 3 öğretmen notu (tarih sınırı yok, yeniden eskiye, `days_ago`) gider; çocuk adı `[çocuk]`, velinin adı `[veli]` ile maskelenir (veli adı maskelemesi sözleşmede yok, güvenli taraf: seed notu "Merhaba Ayşe Hanım" ile başlıyor). Fotoğraf, ham veli notu ve kimlikler gitmez.
+- Plan: `title`, `approach`, `based_on_note` alanları (`plans` tablosuna eklendi). Spark etkinliğinde `method_id` = `gen_{approach}`, `method_version` = 0; fallback kalıbında `tpl_…`. "Başka yöntem dene"de `gen_X` için hedef, bu öğrencinin o yöntemle kurulan son planından alınır; bulunamazsa 422.
+- Ana sayfadaki `goals` listesi yalnız ön tanımaya bağlı iki hedefi gösterir (bilgi amaçlı); 10 hedef rapor ve panelde katalog başlıklarıyla görünür.

@@ -35,10 +35,14 @@ def h(goal, method, outcome="assisted"):
 
 
 def test_demo_profile_suggests_both_goals_with_modeling():
-    assert STATES == {
+    assert {k: STATES[k] for k in ("g_instruction", "g_matching")} == {
         "g_instruction": {"suggested": True, "support_level": "modeling_allowed"},
         "g_matching": {"suggested": True, "support_level": "modeling_allowed"},
     }
+    # v5: ön tanıma sorusu olmayan 8 hedef: suggested false, modeling_allowed
+    assert len(STATES) == 10
+    assert all(STATES[g] == {"suggested": False, "support_level": "modeling_allowed"}
+               for g in STATES if g not in ("g_instruction", "g_matching"))
 
 
 @pytest.mark.parametrize(
