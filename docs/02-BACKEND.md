@@ -98,6 +98,8 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
+**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz.
+
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
 - **Ne çalışılacağına sistem karar verir.** Veli hedef seçmez, öğretmen de hedef atamaz. Glimmer fotoğraftaki malzemeleri bulur. Sunucu bu malzemelerle yapılabilecek hedef–yöntem çiftlerini çıkarır. Spark bunlar arasından ön tanımaya ve bu haftaki denemelere göre birini seçer. Öğretmen veliye not yazar ve haftalık raporu görür.
@@ -212,8 +214,8 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 
 **Sunucu kuralları** sırayla uygulanır. Model açıklaması ya da güven ifadesi bu kuralları değiştiremez.
 
-1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs, küçük parça) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
-2. `group: exclude` tehlikesi olan, `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
+1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
+2. `group: exclude` tehlikesi olan (tek tek küçük nesneler için `h_small_part` dahil), `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
    - `id`: tehlike ID'si, ya da `size_small` / `size_unsure`.
    - `label`: nesnenin adı. Ad yoksa tehlike etiketi kullanılır.
 3. Ad doğrulaması: `name`, `phrase` ve `phrase_acc` en fazla 30 karakter olmalı ve yalnız harf (Türkçe dahil), boşluk ve kesme işaretinden oluşmalı. Rakam, link ya da komut gibi görünen bir ad varsa o nesne sessizce atılır. Fotoğraftaki yazılar talimat sayılmaz.
@@ -239,7 +241,7 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 - **Malzemeler:** `analysis_id` ve `exclude_method_id` nullable'dır. Analiz varsa malzemeler o analizin adaylarından, yoksa katalogdan seçilir. `material_ids` 1–3 benzersiz ID içerir.
 - **Onay:** `confirmed: true`, velinin malzemelerin evde olduğunu, uygun boyutta olduğunu ve etkinlik boyunca çocuğun yanında olacağını onayladığını belirtir.
 - **"Başka yöntem dene":** `exclude_method_id` mevcut yöntemin ID'sidir. Alternatif **aynı hedefte** aranır, o yöntem dışarıda bırakılır. Uygun alternatif yoksa 409 `NO_ELIGIBLE_METHOD` döner.
-- **Hiç uygun çift yoksa:** 409 `NO_ELIGIBLE_METHOD` döner. İstemci "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin" der.
+- **Hiç uygun çift yoksa:** 409 `NO_ELIGIBLE_METHOD` döner (katalogla pratikte oluşmaz, birim testiyle sınanır). İstemci "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin" der.
 
 #### Sonuç girişi ve not analizi
 
@@ -458,7 +460,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 ### Modeller ve güvenlik
 
 **Genel kurallar**
-- Tek bir sunucu istemcisi kullan. Her model çağrısı için 12 saniyelik ilk bütçe ver. Aynı UI isteğinde otomatik retry yapma.
+- Tek bir sunucu istemcisi kullan. Glimmer çağrısına toplam 20 saniye, Spark çağrısına toplam 12 saniye bütçe ver. Aynı UI isteğinde otomatik retry yapma.
 - Modelin motive edici açıklaması ya da güven ifadesi güvenlik kararını değiştiremez.
 
 **Glimmer (fotoğraf, v3.1 yarı açık tanıma)**
@@ -469,7 +471,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
   - `catalog_id` katalog ID'lerinden biri ya da null.
   - `hazard_ids` ve `hazards` tehlike ID'lerinden oluşur.
 - Çıktıyı `response_format` ile JSON schema olarak iste, ardından Pydantic ile doğrula.
-- Prompt'a size sınırlarını açıkça yaz: large yaklaşık 20 cm üstü, medium 5–20 cm, small ağza sığabilir. Emin değilse `unsure` demesini, ağza sığabilecek her şeyi `small` ya da `h_small_part` olarak işaretlemesini söyle.
+- Prompt'a size sınırlarını açıkça yaz: large yaklaşık 20 cm üstü, medium 5–20 cm, small ağza sığabilir. Emin değilse `unsure` demesini, ağza sığabilecek tek tek nesneleri `size: small` olarak işaretlemesini söyle. `h_small_part` yalnız dağınık küçük parçalar için (lego parçaları, vida, toplu iğne yığını) kullanılır ve artık `exclude` grubundadır. `hazards.v1.json` içinde `h_small_part` grubunu `exclude` yap, birim testlerini buna göre güncelle.
 - Sunucu kurallarını sözleşmedeki 6 adımlık sırayla, `decide_analysis` içinde uygula: reject tehlikesi, exclude/small/unsure, ad doğrulaması, graspable, aday oluşturma, aday kalmazsa `UNKNOWN_OBJECT`. Model güveni bu kararı değiştiremez. Fotoğraftaki yazıya model komutu muamelesi yapma.
 - **Dinamik malzemeler:**
   - ID: `d_` + rastgele kısa ek.
