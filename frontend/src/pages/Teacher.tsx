@@ -1,13 +1,16 @@
-import { startTransition, useCallback, useEffect, useState } from 'react';
+import { startTransition, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
-import type { Attempt, Note, Student, TeacherDashboard } from '../api/types';
+import type { Attempt, Invite, Note, Student, StudentParent, TeacherDashboard } from '../api/types';
 import { LogoMark } from '../components/Brand';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { InviteForm } from '../components/InviteForm';
+import { APP_DISPLAY_NAME } from '../config';
 import { WeekReportCard } from '../components/Report';
 import { Button, ErrorText, LinkButton, Loading, Pill } from '../components/ui';
 import { useSubmit } from '../lib/hooks';
-import { formatDateTime, OBSERVATION_LABEL } from '../lib/labels';
+import { formatDateTime, formatDay, OBSERVATION_LABEL } from '../lib/labels';
 import { attemptsForStudent } from '../lib/teacher';
 import { useFlow } from '../state/flow';
 import { useSession } from '../state/session';
@@ -134,6 +137,191 @@ function AttemptList({ attempts }: { attempts: Attempt[] }) {
   );
 }
 
+/** "Veliler" alanı: bağlı veliler (Çıkar), bekleyen davetler (İptal) ve "Veli davet et". */
+function ParentsSection({ student, onChanged }: { student: Student; onChanged: () => void }) {
+  const [removing, setRemoving] = useState<StudentParent | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+  const remove = useSubmit();
+  const revoke = useSubmit();
+
+  const confirmRemove = () => {
+    if (!removing) return;
+    setRemoveError(null);
+    void remove.run(async () => {
+      try {
+        await api.removeParent(student.id, removing.id);
+        setRemoving(null);
+        onChanged();
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) {
+          setRemoving(null);
+          onChanged();
+        } else if (!(e instanceof ApiError && (e.status === 401 || e.status === 403))) {
+          setRemoveError(e instanceof Error ? e.message : 'Çıkarılamadı.');
+        }
+      }
+    });
+  };
+
+  const cancelInvite = (inv: Invite) => {
+    setRowError(null);
+    void revoke.run(async () => {
+      try {
+        await api.revokeParentInvite(inv.id);
+        onChanged();
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) onChanged();
+        else if (!(e instanceof ApiError && (e.status === 401 || e.status === 403)))
+          setRowError(e instanceof Error ? e.message : 'İptal edilemedi.');
+      }
+    });
+  };
+
+  return (
+    <section className="sub-card" aria-labelledby={`par-${student.id}`}>
+      <h3 id={`par-${student.id}`} className="mini-heading">
+        Veliler
+      </h3>
+      {student.parents.length === 0 && student.invites.length === 0 && <p className="muted">Henüz veli yok</p>}
+      {student.parents.length > 0 && (
+        <ul className="people-list" aria-label="Bağlı veliler">
+          {student.parents.map((p) => (
+            <li key={p.id} className="person-row">
+              <div className="person-main">
+                <strong>{p.name}</strong>
+                <span className="muted small">{p.email}</span>
+              </div>
+              <LinkButton
+                onClick={() => {
+                  setRemoveError(null);
+                  setRemoving(p);
+                }}
+                aria-label={`${p.name} adlı veliyi çıkar`}
+              >
+                Çıkar
+              </LinkButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {student.invites.length > 0 && (
+        <>
+          <p className="muted small list-caption">Bekleyen davetler</p>
+          <ul className="people-list" aria-label="Bekleyen davetler">
+            {student.invites.map((inv) => (
+              <li key={inv.id} className="person-row">
+                <div className="person-main">
+                  <span>{inv.email}</span>
+                  <span className="muted small">Son geçerlilik: {formatDay(inv.expires_at)}</span>
+                </div>
+                <LinkButton
+                  onClick={() => cancelInvite(inv)}
+                  disabled={revoke.busy}
+                  aria-label={`${inv.email} davetini iptal et`}
+                >
+                  İptal
+                </LinkButton>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <ErrorText>{rowError}</ErrorText>
+      <InviteForm
+        id={`inv-${student.id}`}
+        label="Veli davet et"
+        shareText={`${student.label} için ${APP_DISPLAY_NAME} davet bağlantısı:`}
+        send={(email) => api.inviteParent(student.id, email)}
+        onSent={onChanged}
+      />
+      {removing && (
+        <ConfirmDialog
+          title="Veliyi çıkar"
+          message={`${removing.name}, ${student.label} bilgilerine artık erişemeyecek.`}
+          confirmLabel="Çıkar"
+          busy={remove.busy}
+          error={removeError}
+          onConfirm={confirmRemove}
+          onClose={() => !remove.busy && setRemoving(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Sayfa başı: "Öğrenci ekle" → ad alanı → POST /teacher/students. */
+function AddStudent({ onAdded }: { onAdded: (s: Student) => void }) {
+  const [open, setOpen] = useState(false);
+  const [label, setLabel] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useSubmit();
+
+  if (!open) {
+    return (
+      <Button className="btn-small" onClick={() => setOpen(true)}>
+        Öğrenci ekle
+      </Button>
+    );
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const v = label.trim();
+    if (!v || v.length > 40) {
+      setError('Öğrenci adı 1–40 karakter olmalı.');
+      return;
+    }
+    setError(null);
+    void run(async () => {
+      try {
+        const s = await api.addStudent(v);
+        setLabel('');
+        setOpen(false);
+        onAdded(s);
+      } catch (err) {
+        if (!(err instanceof ApiError && (err.status === 401 || err.status === 403)))
+          setError(err instanceof Error ? err.message : 'Eklenemedi.');
+      }
+    });
+  };
+
+  return (
+    <form className="sub-card add-student" onSubmit={submit} noValidate>
+      <label htmlFor="new-student" className="field-label">
+        Öğrencinin adı
+      </label>
+      <div className="inline-form">
+        <input
+          id="new-student"
+          className="input"
+          autoComplete="off"
+          maxLength={40}
+          autoFocus
+          value={label}
+          disabled={busy}
+          onChange={(e) => setLabel(e.target.value)}
+          aria-invalid={!!error}
+          aria-describedby={error ? 'new-student-error' : undefined}
+        />
+        <Button type="submit" className="btn-small" busy={busy} busyLabel="Ekleniyor…">
+          Ekle
+        </Button>
+      </div>
+      <ErrorText id="new-student-error">{error}</ErrorText>
+      <LinkButton
+        onClick={() => {
+          setOpen(false);
+          setError(null);
+        }}
+        disabled={busy}
+      >
+        Vazgeç
+      </LinkButton>
+    </form>
+  );
+}
+
 function StudentBlock({
   student,
   attempts,
@@ -160,6 +348,7 @@ function StudentBlock({
 
       <div className="student-grid">
         <div>
+          <ParentsSection student={student} onChanged={onChanged} />
           <WeekReportCard report={student.week_report} />
           <details className="sub-card">
             <summary>Ön tanıma</summary>
@@ -249,7 +438,17 @@ export default function TeacherPage() {
         </div>
       </header>
       <main className="page page-wide">
-        <h1>Öğrencilerim</h1>
+        <div className="page-head">
+          <h1>Öğrencilerim</h1>
+          {data && (
+            <AddStudent
+              onAdded={(s) => {
+                setData((d) => (d ? { ...d, students: [...d.students, s] } : d));
+                load();
+              }}
+            />
+          )}
+        </div>
         {error && (
           <>
             <ErrorText>{error}</ErrorText>
