@@ -1,13 +1,30 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ApiError } from '../api/client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/endpoints';
-import type { Role } from '../api/types';
+import type { AuthResult, DemoAccount } from '../api/types';
 import { Brand } from '../components/Brand';
-import { Button, ErrorText, Notice } from '../components/ui';
+import { Button, ErrorText, LinkButton, Notice } from '../components/ui';
+import { CODE_SENT_MESSAGE, isEmail, loginErrorMessage, RESEND_SECONDS } from '../lib/auth';
 import { useSubmit } from '../lib/hooks';
 import { useFlow } from '../state/flow';
-import { useSession } from '../state/session';
+import { homePath, useSession } from '../state/session';
+
+const DEMO_ACCOUNTS: { account: DemoAccount; label: string }[] = [
+  { account: 'admin', label: 'Yönetici' },
+  { account: 'teacher', label: 'Öğretmen' },
+  { account: 'parent', label: 'Veli' },
+];
+
+/** Saniye sayacı: 0'a inince durur. */
+function useCountdown() {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return [left, setLeft] as const;
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -15,49 +32,100 @@ export default function LoginPage() {
   const expired = (location.state as { expired?: boolean } | null)?.expired;
   const session = useSession();
   const { clearAll } = useFlow();
-  const [role, setRole] = useState<Role>('parent');
+
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const { busy, run } = useSubmit();
+  const [resendInfo, setResendInfo] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [left, setLeft] = useCountdown();
+  const send = useSubmit();
+  const verify = useSubmit();
+  const demo = useSubmit();
+  const codeRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
 
-  const switchRole = (r: Role) => {
-    setRole(r);
-    setCode('');
-    setError(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .health()
+      .then((h) => alive && setDemoMode(h.demo_mode === true))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (step === 'code') codeRef.current?.focus();
+    else emailRef.current?.focus();
+  }, [step]);
+
+  // Oturum zaten açıksa rolün ana sayfasına git.
+  if (session.ready && session.serverRole) return <Navigate to={homePath(session.serverRole)} replace />;
+
+  const done = (res: AuthResult) => {
+    clearAll();
+    session.signIn(res.role);
+    navigate(homePath(res.role), { replace: true });
   };
 
-  const submit = (e: FormEvent) => {
+  const requestCode = (resend: boolean) =>
+    send.run(async () => {
+      setError(null);
+      setResendInfo(null);
+      try {
+        await api.requestCode(email.trim());
+        setStep('code');
+        setLeft(RESEND_SECONDS);
+        if (resend) setResendInfo('Yeni kod gönderildi.');
+      } catch (err) {
+        setError(loginErrorMessage(err));
+      }
+    });
+
+  const submitEmail = (e: FormEvent) => {
     e.preventDefault();
-    const value = code.trim();
-    if (role === 'parent' && !/^\d{6}$/.test(value)) {
-      setError('6 haneli giriş kodunuzu girin.');
+    if (!isEmail(email)) {
+      setError('Geçerli bir e-posta adresi girin.');
       return;
     }
-    if (!value) {
-      setError('Erişim kodunu girin.');
+    void requestCode(false);
+  };
+
+  const submitCode = (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code)) {
+      setError('6 haneli kodu girin.');
       return;
     }
     setError(null);
-    void run(async () => {
+    void verify.run(async () => {
       try {
-        const res = await api.login(role, value);
-        clearAll();
-        session.signIn(res.role);
-        navigate(res.role === 'teacher' ? '/ogretmen' : '/ebeveyn', { replace: true });
+        done(await api.verifyCode(email.trim(), code));
       } catch (err) {
-        if (err instanceof ApiError && (err.code === 'INVALID_ACCESS_CODE' || err.status === 401)) {
-          setError(role === 'parent' ? 'Giriş kodu hatalı.' : 'Erişim kodu hatalı.');
-        } else if (err instanceof ApiError && err.status === 429) {
-          setError('Çok fazla deneme yapıldı. Biraz bekleyip yeniden deneyin.');
-        } else {
-          setError(err instanceof Error ? err.message : 'Giriş yapılamadı.');
-        }
+        setError(loginErrorMessage(err));
       }
     });
   };
 
-  const fieldId = role === 'parent' ? 'parent-code' : 'teacher-code';
-  const errId = `${fieldId}-error`;
+  const changeEmail = () => {
+    setStep('email');
+    setCode('');
+    setError(null);
+    setResendInfo(null);
+  };
+
+  const demoLogin = (account: DemoAccount) =>
+    void demo.run(async () => {
+      setError(null);
+      try {
+        done(await api.demoLogin(account));
+      } catch (err) {
+        setError(loginErrorMessage(err));
+      }
+    });
 
   return (
     <main className="page auth-page">
@@ -67,75 +135,81 @@ export default function LoginPage() {
 
       {expired && <Notice tone="warn">Oturum süresi doldu. Lütfen yeniden giriş yapın.</Notice>}
 
-      <div className="segmented" role="tablist" aria-label="Giriş türü">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={role === 'parent'}
-          className={role === 'parent' ? 'active' : ''}
-          onClick={() => switchRole('parent')}
-        >
-          Veli
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={role === 'teacher'}
-          className={role === 'teacher' ? 'active' : ''}
-          onClick={() => switchRole('teacher')}
-        >
-          Öğretmen
-        </button>
-      </div>
-
-      {role === 'parent' && (
-        <div className="card card-soft info-card">
-          <p>Öğretmeninizin verdiği QR kodu okutun ya da gönderdiği bağlantıya dokunun, kayıt kendiliğinden açılır.</p>
-        </div>
-      )}
-
-      <form className="form" onSubmit={submit} noValidate>
-        <label htmlFor={fieldId} className="field-label">
-          {role === 'parent' ? 'Giriş kodum var' : 'Erişim kodu'}
-        </label>
-        {role === 'parent' ? (
+      {step === 'email' ? (
+        <form className="form" onSubmit={submitEmail} noValidate>
+          <label htmlFor="login-email" className="field-label">
+            E-posta adresiniz
+          </label>
           <input
-            id={fieldId}
+            ref={emailRef}
+            id="login-email"
+            className="input"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'login-error' : undefined}
+          />
+          <ErrorText id="login-error">{error}</ErrorText>
+          <Button type="submit" busy={send.busy} busyLabel="Gönderiliyor…">
+            Kod gönder
+          </Button>
+        </form>
+      ) : (
+        <form className="form" onSubmit={submitCode} noValidate>
+          <p className="muted" role="status">
+            {CODE_SENT_MESSAGE}
+          </p>
+          <p className="small">
+            <strong>{email.trim()}</strong>
+          </p>
+          <label htmlFor="login-code" className="field-label">
+            6 haneli kod
+          </label>
+          <input
+            ref={codeRef}
+            id="login-code"
             className="input input-code"
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="\d{6}"
             maxLength={6}
-            placeholder="6 haneli kod"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             aria-invalid={!!error}
-            aria-describedby={error ? errId : undefined}
+            aria-describedby={error ? 'login-error' : undefined}
           />
-        ) : (
-          <input
-            id={fieldId}
-            className="input"
-            type="password"
-            autoComplete="current-password"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            aria-invalid={!!error}
-            aria-describedby={error ? errId : undefined}
-          />
-        )}
-        <ErrorText id={errId}>{error}</ErrorText>
-        <Button type="submit" busy={busy} busyLabel="Giriş yapılıyor…">
-          Giriş yap
-        </Button>
-      </form>
+          <ErrorText id="login-error">{error}</ErrorText>
+          <Button type="submit" busy={verify.busy} busyLabel="Giriş yapılıyor…">
+            Giriş yap
+          </Button>
+          <div className="auth-links">
+            <LinkButton onClick={() => void requestCode(true)} disabled={left > 0 || send.busy}>
+              {left > 0 ? `Kodu tekrar gönder (${left} sn)` : 'Kodu tekrar gönder'}
+            </LinkButton>
+            <LinkButton onClick={changeEmail}>E-postayı değiştir</LinkButton>
+          </div>
+          <p className="status-line" role="status" aria-live="polite">
+            {resendInfo}
+          </p>
+        </form>
+      )}
 
-      {role === 'parent' && (
-        <p className="center">
-          <Link to="/kayit" className="text-link">
-            Davet kodunu elle gir
-          </Link>
-        </p>
+      <p className="muted small center">Hesabınız yoksa merkezinizden ya da öğretmeninizden davet isteyin.</p>
+
+      {demoMode && (
+        <section className="demo-accounts" aria-labelledby="demo-title">
+          <h2 id="demo-title">Demo hesapları</h2>
+          <div className="demo-links">
+            {DEMO_ACCOUNTS.map((d) => (
+              <LinkButton key={d.account} onClick={() => demoLogin(d.account)} disabled={demo.busy}>
+                {d.label}
+              </LinkButton>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );

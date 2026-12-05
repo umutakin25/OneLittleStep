@@ -1,6 +1,6 @@
 # OneLittleStep · Frontend
 
-React + Vite + TypeScript ile yazılmış mobil PWA. Veli ve öğretmen rolleri aynı uygulamada çalışır.
+React + Vite + TypeScript ile yazılmış mobil PWA. İşletme yöneticisi, öğretmen ve veli rolleri aynı uygulamada çalışır; herkes e-postasına gelen 6 haneli kodla girer (sözleşme v4).
 Komutlar Windows PowerShell içindir. Tüm komutlar `frontend/` dizininde çalıştırılır.
 
 Gereken sürüm: Node 20 veya üstü (Node 24 ile denendi).
@@ -18,20 +18,21 @@ npm ci
 npm run dev
 ```
 
-Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşme v3'ü tarayıcıda taklit eder: durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve deterministik seçim kuralı backend ile aynıdır. Katalog doğrudan `../backend/content/*.v1.json` dosyalarından okunur. Veriler tarayıcının `localStorage` alanında tutulur.
+Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşme v4'ü tarayıcıda taklit eder: durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve deterministik seçim kuralı backend ile aynıdır. Katalog doğrudan `../backend/content/*.v1.json` dosyalarından okunur. Veriler tarayıcının `localStorage` alanında tutulur.
 
-| Rol | Kod |
+**Giriş (mock):** e-posta → "Kod gönder" → kod. Kayıtlı adreslere gelen kod her zaman `000000`'dır. Kayıtlı olmayan adres için de "kod gönderildi" görünür ama kod çalışmaz.
+
+| Rol | E-posta |
 |---|---|
-| Öğretmen | `246810` |
-| Demo veli (Ayşe Hanım) | `135790` |
-| Davet kodu (`s_demo`, Deniz) | `DENIZ2026` |
-| Davet kodu (`s_demo2`, Ela; hazır velisi ve denemesi yok) | `ELA2026` |
+| Yönetici (Merkez Yöneticisi, Demo Rehabilitasyon Merkezi) | `yonetici@demo.test` |
+| Öğretmen (Elif Hanım; öğrencileri Deniz ve Ela) | `elif@demo.test` |
+| Veli (Ayşe Hanım, Deniz'in velisi) | `ayse@demo.test` |
 
-Bu kodlar `backend/.env.example` ile aynıdır; mock ve canlı (backend `APP_MODE=mock`) aynı kodlarla denenebilir.
+Giriş ekranının altındaki "Demo hesapları" bağlantıları (`POST /auth/demo`) bu üç hesaba tek dokunuşla oturum açar. Gizlemek için `.env.local` dosyasına `VITE_MOCK_DEMO_MODE=false` yazın.
 
-Kodları değiştirmek için `.env.local` dosyasına `VITE_MOCK_TEACHER_CODE`, `VITE_MOCK_PARENT_CODE`, `VITE_MOCK_INVITE_CODE` ve `VITE_MOCK_INVITE_CODE_2` yazın (bkz. `.env.example`).
+**Davet (mock):** Öğretmen Ela için "Veli davet et" ya da yönetici "Öğretmen davet et" ile bir adres girer; yanıttaki bağlantı (`/davet/{token}`) ekranda görünür ve "Bağlantıyı paylaş" ile paylaşılır. Gönderilen mailler (kod ve davetler) `GET /api/v1/test/outbox` karşılığı olarak mock veritabanında tutulur. Davetle oluşan hesap da sonraki girişlerde `000000` ile girer.
 
-Kayıt bağlantısı: `http://localhost:5173/kayit?davet=DENIZ2026`
+Sınırlar mock'ta da uygulanır: kod 10 dakika geçerli ve tek kullanımlık, 5 yanlış denemede geçersiz; aynı adrese 15 dakikada en fazla 3 kod (aşılırsa 429).
 
 **Mock test kancaları**
 - Fotoğraf dosya adı öneki: `safe_`, `scissors_`, `pair_`, `unsafe_`, `unknown_`, `invalid_`, `timeout_`, `open_` (v3.1: katalog dışı `d_mock_1` "Oyuncak dinozor" ve `d_mock_2` "Tahta kaşık"; "Kalem" güvenlik için dışarıda). Önek yoksa `safe_` gibi davranır.
@@ -85,7 +86,7 @@ npm ci
 npm run build
 ```
 
-Çıktı `frontend/dist/` dizinine yazılır. Varsayılan derleme `live` modundadır: mock kodu pakete girmez, API istekleri göreli `/api/v1` yoluyla aynı adrese gider. Backend bu dizini `FRONTEND_DIST` ile sunar ve SPA yollarını (`/kayit?davet=…` gibi) `index.html` ile karşılar.
+Çıktı `frontend/dist/` dizinine yazılır. Varsayılan derleme `live` modundadır: mock kodu pakete girmez, API istekleri göreli `/api/v1` yoluyla aynı adrese gider. Backend bu dizini `FRONTEND_DIST` ile sunar ve SPA yollarını (`/davet/{token}` gibi) `index.html` ile karşılar.
 
 Derlemeyi yerelde denemek için:
 
@@ -115,7 +116,7 @@ npm run icons       # PWA ikonlarını yeniden üretir (public/icons)
 | `VITE_API_MODE` | `mock` veya `live`. Belirtilmezse `npm run dev` için mock, `dev:live` ve `build` için live kullanılır |
 | `VITE_APP_NAME` | Marka adı, varsayılan `OneLittleStep`. Ekranda "One Little Step" olarak yazılır |
 | `VITE_API_PROXY_TARGET` | Geliştirmede `/api` vekil adresi, varsayılan `http://localhost:8000` |
-| `VITE_MOCK_*` | Yalnız mock modunda geçerli giriş ve davet kodları |
+| `VITE_MOCK_DEMO_MODE` | Yalnız mock: `false` ise "Demo hesapları" gizlenir (`GET /health` `demo_mode: false`) |
 
 Hiçbir ayar gizli anahtar içermez. API anahtarları yalnız backend'dedir.
 

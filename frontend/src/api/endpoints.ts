@@ -1,31 +1,85 @@
 import { ANALYZE_TIMEOUT_MS, request } from './client';
 import type {
+  AdminTeachers,
   AnalysisResult,
   Attempt,
+  AuthResult,
   ButtonOutcome,
+  DemoAccount,
   Health,
+  Invite,
+  InviteInfo,
   Material,
   Note,
   OnboardingState,
+  OutboxMail,
   ParentHome,
   Plan,
   Profile,
-  Role,
+  SessionInfo,
+  Student,
   TeacherDashboard,
 } from './types';
 
 export const api = {
   health: () => request<Health>('GET', '/health').then((r) => r.data),
 
-  login: (role: Role, access_code: string) =>
-    request<{ role: Role }>('POST', '/session', { json: { role, access_code } }).then((r) => r.data),
+  // ---- giriş, davet ve oturum (v4)
+  requestCode: (email: string) =>
+    request<{ ok: true }>('POST', '/auth/request-code', { json: { email } }).then((r) => r.data),
 
-  logout: () => request<null>('DELETE', '/session').then(() => undefined),
+  verifyCode: (email: string, code: string) =>
+    request<AuthResult>('POST', '/auth/verify-code', { json: { email, code } }).then((r) => r.data),
 
-  register: (invite_code: string, parent_name: string) =>
-    request<{ role: 'parent'; access_code: string }>('POST', '/parent/register', {
-      json: { invite_code, parent_name },
+  demoLogin: (account: DemoAccount) =>
+    request<AuthResult>('POST', '/auth/demo', { json: { account } }).then((r) => r.data),
+
+  /** Açılışta rolü öğrenmek için; 401 olay yayınlamaz. */
+  getSession: () => request<SessionInfo>('GET', '/session', { silent: true }).then((r) => r.data),
+
+  logout: () => request<null>('DELETE', '/session', { silent: true }).then(() => undefined),
+
+  getInvite: (token: string) =>
+    request<InviteInfo>('GET', `/invites/${encodeURIComponent(token)}`, { silent: true }).then((r) => r.data),
+
+  acceptInvite: (token: string, name: string) =>
+    request<AuthResult>('POST', `/invites/${encodeURIComponent(token)}/accept`, {
+      json: { name },
+      silent: true,
     }).then((r) => r.data),
+
+  // ---- yönetici
+  adminTeachers: () => request<AdminTeachers>('GET', '/admin/teachers').then((r) => r.data),
+
+  adminInvite: (email: string) =>
+    request<Invite>('POST', '/admin/invites', { json: { email } }).then((r) => r.data),
+
+  adminRevokeInvite: (id: string) =>
+    request<null>('DELETE', `/admin/invites/${encodeURIComponent(id)}`).then(() => undefined),
+
+  adminDeactivateTeacher: (id: string) =>
+    request<null>('DELETE', `/admin/teachers/${encodeURIComponent(id)}`).then(() => undefined),
+
+  // ---- öğretmen: öğrenci ve veli yönetimi
+  addStudent: (label: string) =>
+    request<Student>('POST', '/teacher/students', { json: { label } }).then((r) => r.data),
+
+  inviteParent: (student_id: string, email: string) =>
+    request<Invite>('POST', `/teacher/students/${encodeURIComponent(student_id)}/invites`, {
+      json: { email },
+    }).then((r) => r.data),
+
+  revokeParentInvite: (id: string) =>
+    request<null>('DELETE', `/teacher/invites/${encodeURIComponent(id)}`).then(() => undefined),
+
+  removeParent: (student_id: string, parent_id: string) =>
+    request<null>(
+      'DELETE',
+      `/teacher/students/${encodeURIComponent(student_id)}/parents/${encodeURIComponent(parent_id)}`,
+    ).then(() => undefined),
+
+  /** Yalnız mock/console mail modunda; testler için. */
+  outbox: () => request<{ mails: OutboxMail[] }>('GET', '/test/outbox').then((r) => r.data.mails),
 
   getOnboarding: () => request<OnboardingState>('GET', '/parent/onboarding').then((r) => r.data),
 
