@@ -10,6 +10,13 @@ Meta × YTÜ Startup House hackathonu projesi.
 
 ---
 
+## Neden?
+
+Türkiye'de 3.315 özel eğitim ve rehabilitasyon merkezinde yaklaşık 550 bin çocuk destek eğitimi alıyor. Devletin karşıladığı eğitim ayda 8 saat bireysel ve 4 saat grup dersi. Ayın geri kalanında çocuk evde; veli merkezde çalışılan beceriyi evde nasıl sürdüreceğini çoğu zaman bilmiyor.
+
+One Little Step bu boşluğu dolduruyor: öğretmenin notunu, evde ne varsa onunla yapılacak günlük bir etkinliğe çeviriyor. Aile hiçbir şey satın almıyor.
+
+
 ## Nasıl çalışır?
 
 1. **Veli evdeki malzemelerin fotoğrafını çeker.** Muse Glimmer fotoğraftaki nesneleri adıyla, boyutuyla ve rengiyle tanır. Sabit bir listeyle sınırlı değildir.
@@ -79,13 +86,36 @@ Canlı mod için `backend/.env` içinde `APP_MODE=live`, OpenRouter ve Resend an
 
 ## Testler
 
-- Backend birim testleri: 340+ (`cd backend; pytest -q`)
-- Frontend: 95 (`cd frontend; npm test`)
-- QA kabul testleri: 240+ (`cd qa; pytest -q`)
+- Backend birim testleri: 350 (`cd backend; pytest -q`)
+- Frontend: 100 (`cd frontend; npm test`)
+- QA kabul testleri: 200+ API testi ve Playwright uçtan uca testleri (`cd qa; pytest -q`); canlı prova sonuçları `qa/RESULTS.md`
+
+## İş modeli
+
+Müşteri merkez, kullanıcı öğretmen ve veli.
+
+| | Öğrenci başına aylık |
+|---|---|
+| Bizim maliyetimiz (günde 30–40 dk kullanım, ~330 etkinlik) | ~225 TL |
+| Merkeze fiyat | 449 TL |
+| Merkezin veliye fiyatı | 899 TL (merkeze %100 kazanç) |
+
+Bir ay boyunca her gün evde çalışma, tek bir özel eğitim seansından ucuz. Hedef: 12. ayda 50 merkez ve 3.000 öğrenci.
+
+## Yol haritası
+
+**Demodan sonra (1–3 ay):** İstanbul'da 3 merkezle ücretsiz pilot · sistemi bulut sunucuya taşıma ve demo modunu kapatma · KVKK açık rıza ve aydınlatma metinleri · paketli yiyecek filtresi ve gerçek cihaz testleri.
+
+**Sonra:** veli ve öğretmen için ilerleme ekranı · öğretmenin BEP hedeflerinden haftalık ev planı (BEP asistanı) · devlet okullarındaki özel eğitim sınıfları · velinin izniyle anonim araştırma verisi.
 
 ## Ekip
 
-Umut Akın · Eyüphan Bayraktar · Taha Seymen · Hasan
+| | Rol |
+|---|---|
+| Umut Akın | Koordinasyon ve ürün |
+| Eyüphan Bayraktar | Backend ve yapay zekâ |
+| Taha Seymen | Frontend ve mobil arayüz |
+| Hasan Çelik | Test ve kalite |
 
 ## Not
 
