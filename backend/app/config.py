@@ -18,6 +18,7 @@ MOCK_DEFAULTS = {
     "TEACHER_CODE": "246810",
     "PARENT_CODE": "135790",
     "INVITE_CODE": "DENIZ2026",
+    "INVITE_CODE_2": "ELA2026",
     "SESSION_SECRET": "mock-only-session-secret-change-me",
     "APP_ORIGIN": "http://localhost:5173,http://localhost:4173,http://localhost:8000",
 }
@@ -28,6 +29,7 @@ LIVE_REQUIRED = [
     "TEACHER_CODE",
     "PARENT_CODE",
     "INVITE_CODE",
+    "INVITE_CODE_2",
     "SESSION_SECRET",
     "APP_ORIGIN",
 ]
@@ -59,13 +61,15 @@ class Settings:
     teacher_code: str
     parent_code: str
     invite_code: str
+    invite_code_2: str  # s_demo2 ("Ela")
     session_secret: str
     app_origins: tuple[str, ...]
     cookie_secure: bool
     sqlite_path: Path
     frontend_dist: Path | None
     rate_limit_per_min: int = 20
-    model_timeout_s: float = 12.0
+    glimmer_timeout_s: float = 20.0  # Glimmer çağrısının toplam süre bütçesi
+    spark_timeout_s: float = 12.0  # Spark çağrılarının toplam süre bütçesi
     openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions"
     reasoning_effort: str = "low"
 
@@ -112,6 +116,10 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         if defaulted:
             log.warning("mock mode: using default values for %s", ", ".join(defaulted))
 
+    # Davet kodları büyük/küçük harf duyarsız eşlenir; iki öğrencinin kodu aynı olamaz.
+    if values["INVITE_CODE"].strip().upper() == values["INVITE_CODE_2"].strip().upper():
+        raise ConfigError("INVITE_CODE_2, INVITE_CODE ile aynı olamaz.")
+
     origins = tuple(o.strip().rstrip("/") for o in values["APP_ORIGIN"].split(",") if o.strip())
     if not origins:
         raise ConfigError("APP_ORIGIN en az bir origin içermeli.")
@@ -137,6 +145,7 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         teacher_code=values["TEACHER_CODE"],
         parent_code=values["PARENT_CODE"],
         invite_code=values["INVITE_CODE"],
+        invite_code_2=values["INVITE_CODE_2"],
         session_secret=values["SESSION_SECRET"],
         app_origins=origins,
         cookie_secure=_bool(env.get("COOKIE_SECURE"), default=False),

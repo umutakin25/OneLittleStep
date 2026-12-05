@@ -110,6 +110,7 @@ CREATE INDEX IF NOT EXISTS ix_notes_student ON notes(student_id, created_at);
 
 DEMO_TEACHER = ("t_demo", "Elif Hanım", "Demo Rehabilitasyon Merkezi")
 DEMO_STUDENT = ("s_demo", "Deniz")
+DEMO_STUDENT_2 = ("s_demo2", "Ela")  # velisi ve denemesi yok; demoda QR ile canlı kayıt
 DEMO_PARENT = ("p_demo", "Ayşe Hanım")
 DEMO_ANSWERS = {
     "q_age_band": "5_6",
@@ -180,12 +181,20 @@ def seed(conn: sqlite3.Connection, settings: Settings) -> None:
     s = settings.session_secret
     with tx(conn):
         conn.execute("INSERT OR IGNORE INTO teachers VALUES (?,?,?)", DEMO_TEACHER)
+        for sid, label in (DEMO_STUDENT, DEMO_STUDENT_2):
+            conn.execute(
+                "INSERT OR IGNORE INTO students (id, teacher_id, label, invite_code) VALUES (?,?,?,NULL)",
+                (sid, DEMO_TEACHER[0], label),
+            )
+        # Önce boşalt: kodlar yer değiştirse de UNIQUE kısıtı çakışmaz.
         conn.execute(
-            "INSERT OR IGNORE INTO students (id, teacher_id, label, invite_code) VALUES (?,?,?,NULL)",
-            (DEMO_STUDENT[0], DEMO_TEACHER[0], DEMO_STUDENT[1]),
+            "UPDATE students SET invite_code = NULL WHERE id IN (?,?)", (DEMO_STUDENT[0], DEMO_STUDENT_2[0])
         )
         conn.execute(
             "UPDATE students SET invite_code = ? WHERE id = ?", (settings.invite_code, DEMO_STUDENT[0])
+        )
+        conn.execute(
+            "UPDATE students SET invite_code = ? WHERE id = ?", (settings.invite_code_2, DEMO_STUDENT_2[0])
         )
         conn.execute(
             "INSERT OR IGNORE INTO parents (id, student_id, name, code_hash, created_at) VALUES (?,?,?,NULL,?)",

@@ -10,6 +10,7 @@ import { Button, ErrorText, LinkButton, Loading, Pill } from '../components/ui';
 import { APP_DISPLAY_NAME } from '../config';
 import { useSubmit } from '../lib/hooks';
 import { formatDateTime, OBSERVATION_LABEL } from '../lib/labels';
+import { attemptsForStudent } from '../lib/teacher';
 import { useFlow } from '../state/flow';
 import { useSession } from '../state/session';
 
@@ -213,7 +214,7 @@ function StudentBlock({
   onChanged,
 }: {
   student: Student;
-  attempts: Attempt[] | null;
+  attempts: Attempt[];
   notes: Note[];
   onInvite: () => void;
   onChanged: () => void;
@@ -251,14 +252,12 @@ function StudentBlock({
           </details>
           <NoteForm student={student} lastNote={lastNote} onSent={onChanged} />
         </div>
-        {attempts && (
-          <section className="sub-card" aria-labelledby={`att-${student.id}`}>
-            <h3 id={`att-${student.id}`} className="mini-heading">
-              Son denemeler
-            </h3>
-            <AttemptList attempts={attempts} />
-          </section>
-        )}
+        <section className="sub-card" aria-labelledby={`att-${student.id}`}>
+          <h3 id={`att-${student.id}`} className="mini-heading">
+            Son denemeler
+          </h3>
+          <AttemptList attempts={attempts} />
+        </section>
       </div>
     </article>
   );
@@ -311,17 +310,7 @@ export default function TeacherPage() {
       });
     });
 
-  // Sözleşmedeki Attempt'te öğrenci alanı yok: tek öğrencide hepsi onun bloğunda,
-  // birden fazla öğrencide (sunucu student_id eklemediyse) ortak liste olarak gösterilir.
   const students = data?.students ?? [];
-  const hasStudentIds = !!data?.attempts.every((a) => typeof a.student_id === 'string');
-  const perStudent = (s: Student): Attempt[] | null => {
-    if (!data) return null;
-    if (students.length === 1) return data.attempts;
-    if (hasStudentIds) return data.attempts.filter((a) => a.student_id === s.id);
-    return null;
-  };
-  const sharedList = data && students.length > 1 && !hasStudentIds;
 
   return (
     <div className="teacher">
@@ -352,20 +341,12 @@ export default function TeacherPage() {
             <StudentBlock
               key={s.id}
               student={s}
-              attempts={perStudent(s)}
+              attempts={attemptsForStudent(data.attempts, s.id)}
               notes={data.notes}
               onInvite={() => setInvite(s)}
               onChanged={load}
             />
           ))}
-        {sharedList && (
-          <section className="sub-card" aria-labelledby="all-attempts">
-            <h2 id="all-attempts" className="mini-heading">
-              Son denemeler
-            </h2>
-            <AttemptList attempts={data!.attempts} />
-          </section>
-        )}
       </main>
       {invite && <InviteDialog student={invite} onClose={() => setInvite(null)} />}
     </div>

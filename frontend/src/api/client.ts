@@ -8,6 +8,8 @@ export interface TransportRequest {
   json?: unknown;
   form?: FormData;
   headers: Record<string, string>;
+  /** İstemci zaman aşımında isteği iptal etmek için (yalnız canlı taşıyıcı kullanır). */
+  signal?: AbortSignal;
 }
 
 export interface TransportResponse {
@@ -28,6 +30,37 @@ export class ApiError extends Error {
 }
 
 export const NETWORK_ERROR = 'NETWORK_ERROR';
+export const CLIENT_TIMEOUT = 'CLIENT_TIMEOUT';
+
+/**
+ * Fotoğraf analizi için istemci zaman aşımı. Glimmer bütçesi 20 sn; yükleme payıyla
+ * birlikte 25 sn'nin altına inmemeli.
+ */
+export const ANALYZE_TIMEOUT_MS = 30_000;
+
+/**
+ * İş `ms` içinde bitmezse sinyali iptal eder ve CLIENT_TIMEOUT hatasıyla reddeder.
+ * İş kendi hatasıyla biterse o hata olduğu gibi geçer.
+ */
+export function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const ctrl = new AbortController();
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ctrl.abort();
+      reject(new ApiError(0, CLIENT_TIMEOUT, 'Fotoğraf incelemesi beklenenden uzun sürdü.'));
+    }, ms);
+    work(ctrl.signal).then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
 
 const liveTransport: Transport = async (req) => {
   const headers: Record<string, string> = { Accept: 'application/json', ...req.headers };
@@ -46,6 +79,7 @@ const liveTransport: Transport = async (req) => {
       body,
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: req.signal,
     });
   } catch {
     throw new ApiError(0, NETWORK_ERROR, 'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.');
@@ -106,6 +140,8 @@ export interface RequestOptions {
   json?: unknown;
   form?: FormData;
   withFault?: boolean;
+  /** Verilirse istek bu sürede bitmezse CLIENT_TIMEOUT ile reddedilir. */
+  timeoutMs?: number;
 }
 
 export async function request<T>(
@@ -114,7 +150,9 @@ export async function request<T>(
   opts: RequestOptions = {},
 ): Promise<{ status: number; data: T }> {
   const headers = opts.withFault ? testFaultHeader() : {};
-  const res = await transport({ method, path, json: opts.json, form: opts.form, headers });
+  const send = (signal?: AbortSignal) =>
+    transport({ method, path, json: opts.json, form: opts.form, headers, signal });
+  const res = opts.timeoutMs ? await withTimeout(send, opts.timeoutMs) : await send();
   if (res.status >= 200 && res.status < 300) {
     return { status: res.status, data: res.body as T };
   }

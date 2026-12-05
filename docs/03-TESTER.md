@@ -98,7 +98,7 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
-**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz.
+**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz. (4) Çok öğrenci: `Attempt` yanıtına `student_id` eklendi; ikinci demo öğrencisi `s_demo2` ("Ela") seed'e eklendi. (5) Elektrik (L-1): yeni tehlike `h_electric` ("Elektrikli cihaz, fiş veya şarj adaptörü", `exclude`) ve sunucuda nesne adına bakan anahtar kelime ağı.
 
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
@@ -111,6 +111,7 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 **Seed (kurgusal):**
 - Öğretmen "Elif Hanım", merkez "Demo Rehabilitasyon Merkezi".
 - Öğrenci `s_demo` ("Deniz"). Davet kodu `INVITE_CODE` ortam değişkeninden gelir.
+- İkinci öğrenci `s_demo2` ("Ela"), aynı öğretmene bağlı. Davet kodu `INVITE_CODE_2` ortam değişkeninden gelir (mock varsayılanı `ELA2026`). Hazır velisi ve denemesi yoktur; demoda QR ile canlı kayıt bu öğrenciyle gösterilir.
 - Hazır kayıtlı demo veli "Ayşe Hanım". Erişim kodu `PARENT_CODE`. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı.
 - Hedefler: `g_instruction` (tek adımlı yönerge) ve `g_matching` (eşleştirme).
 
@@ -166,7 +167,8 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
   - `reason`: bu yöntemin neden seçildiği. Katalogdaki `reason_texts` içinden gelir.
   - `steps` 1–3 Türkçe adımdan oluşur.
   - `source` = `spark`, `fallback` veya `mock`.
-- **Attempt** `{id, plan_id, goal_id, goal_title, method_id, method_title, input, outcome, note, observations, summary, analysis_source, created_at}`.
+- **Attempt** `{id, student_id, plan_id, goal_id, goal_title, method_id, method_title, input, outcome, note, observations, summary, analysis_source, created_at}`.
+  - `student_id`: denemenin ait olduğu öğrenci. Öğretmen paneli "Son denemeler"i buna göre öğrenci bloklarına ayırır.
   - `input` = `button` veya `note`.
   - `outcome` = `independent`, `assisted`, `not_done` veya `unclear`.
   - `note` yalnız `input = note` ise doludur, 1–1000 karakter.
@@ -213,6 +215,11 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` listesi döner.
 
 **Sunucu kuralları** sırayla uygulanır. Model açıklaması ya da güven ifadesi bu kuralları değiştiremez.
+
+0. **Anahtar kelime ağı** (modelin tehlike işaretinden bağımsız): `name` Türkçe küçük harfe çevrilip kelimelere ayrılır. Bir kelime şu köklerden biriyle başlıyorsa nesneye ilgili tehlike eklenir, sonra kurallar normal işler:
+   - `pil`, `mıknatıs`, `boncuk` → sırayla `h_battery`, `h_magnet`, `h_bead` (reject). "bozuk para" geçiyorsa `h_coin`.
+   - `şarj`, `adaptör`, `fiş`, `priz`, `uzatma`, `elektrik`, `kablo` → `h_electric` (exclude).
+   Yanlış eşleşme (ör. "pilav") güvenli yönde kalır, kabul edilir.
 
 1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
 2. `group: exclude` tehlikesi olan (tek tek küçük nesneler için `h_small_part` dahil), `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
@@ -474,6 +481,10 @@ timeout_*.jpg
 
 - Anonim istek 401, ters rol 403 dönmeli.
 - Başka ilişkideki ID'ler (`s_other`, `pl_other`, `at_other`) 404 dönmeli. `GET /parent/attempts` başkasının denemesini içermemeli.
+- "Yanlış mı tanındı? Listeden seç" bağlantısı: fotoğraf sonrası elle seçime geçmeli, plan `analysis_id: null` ve katalog ID'leriyle istenmeli.
+- L-2: canlı provada plastik bardak "Plastik bardak" (`m_cup`) olarak aday olmalı, `h_glass` almamalı.
+- L-1: backend birim testlerinde anahtar kelime ağının ("Şarj adaptörü" → `h_electric` excluded, "Pil" → rejected) olduğunu doğrula. Canlı provada şarj adaptörlü masa fotoğrafını tekrar dene, adaptör aday olmamalı.
+- Çok öğrenci: `GET /teacher/dashboard` iki öğrenci (`s_demo`, `s_demo2`) döndürmeli, `s_other` görünmemeli. Her `Attempt` içinde `student_id` olmalı. `INVITE_CODE_2` ile kaydolan velinin denemesi `student_id: s_demo2` ile gelmeli ve Ayşe Hanım'ın `GET /parent/attempts` listesinde görünmemeli. Arayüzde Ela'nın bloğunda Deniz'in denemesi görünmemeli.
 - Uygulama paketinde anahtar, statik önbellekte API verisi, SQLite'ta ve logda fotoğraf ya da veli notu olmamalı. Gerçek anahtarları rapora yazma.
 
 ### Fotoğraf hata yolları

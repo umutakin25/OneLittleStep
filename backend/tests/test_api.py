@@ -9,7 +9,7 @@ import threading
 import pytest
 from PIL import Image
 
-from conftest import INVITE, ORIGIN, TEACHER, _client, jpeg_bytes, plan, upload
+from conftest import INVITE, INVITE2, ORIGIN, TEACHER, _client, jpeg_bytes, plan, upload
 
 ALL_ANSWERS = {
     "q_age_band": "5_6", "q_communication": "unknown", "q_one_step": "yes", "q_matching": "sometimes",
@@ -296,6 +296,14 @@ def test_known_cases_pair_no_alternative(parent):
     assert r.status_code == 409 and r.json()["error"]["code"] == "NO_ELIGIBLE_METHOD"
 
 
+def test_first_plan_no_eligible_pair_is_409(parent, monkeypatch):
+    """S-1: ilk planda (exclude_method_id: null) uygun çift yoksa 409 NO_ELIGIBLE_METHOD."""
+    import app.api as api_mod
+    monkeypatch.setattr(api_mod, "eligible_pairs", lambda *a, **k: [])
+    r = plan(parent, None, ["m_book"], exclude=None)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "NO_ELIGIBLE_METHOD"
+
+
 def test_adaptation_example_end_to_end(parent):
     seq = []
     for _ in range(3):
@@ -397,7 +405,7 @@ def test_other_relation_hidden(parent, teacher):
     assert "at_other" not in ids
     assert teacher.post("/api/v1/teacher/notes", json={"student_id": "s_other", "text": "x"}).status_code == 404
     dash = teacher.get("/api/v1/teacher/dashboard").json()
-    assert [s["id"] for s in dash["students"]] == ["s_demo"]
+    assert [s["id"] for s in dash["students"]] == ["s_demo", "s_demo2"]
     assert all(a["id"] != "at_other" for a in dash["attempts"])
 
 
@@ -413,6 +421,70 @@ def test_teacher_dashboard_and_note(parent, teacher):
     n = r.json()
     assert set(n) == {"id", "student_id", "text", "created_at"} and n["text"] == "Harika gidiyorsunuz."
     assert parent.get("/api/v1/parent/home").json()["teacher_note"] == n
+
+
+# --- Çok öğrenci -------------------------------------------------------------------
+
+def test_second_demo_student_seed(teacher):
+    d = teacher.get("/api/v1/teacher/dashboard").json()
+    ela = next(s for s in d["students"] if s["id"] == "s_demo2")
+    assert ela["label"] == "Ela" and ela["invite_code"] == INVITE2 and ela["profile"] is None
+    assert all(a["student_id"] != "s_demo2" for a in d["attempts"])  # hazır denemesi yok
+
+
+def test_attempt_has_student_id_and_is_scoped(app, parent, teacher):
+    p = plan(parent, None).json()
+    a = attempt(parent, p["id"], outcome="assisted")
+    assert a.status_code == 201 and a.json()["student_id"] == "s_demo"
+
+    ela = _client(app)
+    assert register(ela, invite=INVITE2.lower(), name="Ela Veli").status_code == 201
+    assert ela.post("/api/v1/parent/onboarding", json=answers_body()).status_code == 200
+    pe = plan(ela, None).json()
+    ae = attempt(ela, pe["id"], outcome="independent")
+    assert ae.status_code == 201 and ae.json()["student_id"] == "s_demo2"
+
+    mine = parent.get("/api/v1/parent/attempts").json()["attempts"]
+    assert mine and all(x["student_id"] == "s_demo" for x in mine)
+    assert ae.json()["id"] not in {x["id"] for x in mine}
+    theirs = ela.get("/api/v1/parent/attempts").json()["attempts"]
+    assert [x["id"] for x in theirs] == [ae.json()["id"]]
+
+    d = teacher.get("/api/v1/teacher/dashboard").json()
+    assert [s["id"] for s in d["students"]] == ["s_demo", "s_demo2"]
+    by_id = {x["id"]: x["student_id"] for x in d["attempts"]}
+    assert by_id[a.json()["id"]] == "s_demo" and by_id[ae.json()["id"]] == "s_demo2"
+    assert "at_other" not in by_id and all(x["student_id"] in ("s_demo", "s_demo2") for x in d["attempts"])
+    ela.__exit__(None, None, None)
+
+
+def test_invite_codes_resync_on_restart_even_if_swapped(tmp_path):
+    from app.main import create_app
+    from conftest import make_settings
+    for a, b in (("AAA1", "BBB2"), ("BBB2", "AAA1")):
+        c = _client(create_app(make_settings(tmp_path, INVITE_CODE=a, INVITE_CODE_2=b)))
+        t = c.post("/api/v1/session", json={"role": "teacher", "access_code": TEACHER})
+        assert t.status_code == 200
+        codes = {s["id"]: s["invite_code"] for s in c.get("/api/v1/teacher/dashboard").json()["students"]}
+        assert codes == {"s_demo": a, "s_demo2": b}
+        c.__exit__(None, None, None)
+
+
+def test_invite_code_2_config():
+    from app.config import ConfigError, load_settings
+    mock = load_settings({"APP_MODE": "mock"})
+    assert mock.invite_code_2 == "ELA2026" and mock.invite_code != mock.invite_code_2
+    live = {"APP_MODE": "live", "OPENROUTER_API_KEY": "k", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s",
+            "TEACHER_CODE": "1", "PARENT_CODE": "2", "INVITE_CODE": "DENIZ", "SESSION_SECRET": "x",
+            "APP_ORIGIN": "http://a"}
+    with pytest.raises(ConfigError) as e:
+        load_settings(live)
+    assert "INVITE_CODE_2" in str(e.value)
+    for dup in ("DENIZ", " deniz "):
+        with pytest.raises(ConfigError) as e:
+            load_settings(dict(live, INVITE_CODE_2=dup))
+        assert "aynı olamaz" in str(e.value)
+    assert load_settings(dict(live, INVITE_CODE_2="ELA")).invite_code_2 == "ELA"
 
 
 def test_no_photo_or_note_in_db(app, parent):

@@ -191,7 +191,7 @@ def test_parse_json_content():
 def test_key_resolution():
     from app.config import load_settings
     base = {"APP_MODE": "live", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s", "TEACHER_CODE": "1", "PARENT_CODE": "2",
-            "INVITE_CODE": "I", "SESSION_SECRET": "x", "APP_ORIGIN": "http://a"}
+            "INVITE_CODE": "I", "INVITE_CODE_2": "I2", "SESSION_SECRET": "x", "APP_ORIGIN": "http://a"}
     s = load_settings(dict(base, OPENROUTER_API_KEY="shared"))
     assert (s.glimmer_api_key, s.spark_api_key) == ("shared", "shared")
     s = load_settings(dict(base, OPENROUTER_API_KEY="shared", SPARK_API_KEY="sp"))
@@ -208,13 +208,25 @@ def test_client_enforces_total_deadline(tmp_path, monkeypatch):
 
     from app.ai.client import OpenRouterClient
 
-    s = dataclasses.replace(make_settings(tmp_path), model_timeout_s=0.3)
+    s = dataclasses.replace(make_settings(tmp_path), spark_timeout_s=0.3, glimmer_timeout_s=0.3)
     client = OpenRouterClient(s)
     monkeypatch.setattr(client._http, "post", lambda *a, **k: _t.sleep(2))
-    t0 = _t.perf_counter()
-    with pytest.raises(ModelError) as e:
-        client.chat_json(stage="t", model="m", messages=[], schema_name="s", schema={}, api_key="k")
-    assert e.value.kind == "timeout" and _t.perf_counter() - t0 < 1.0
+    for stage in ("spark_plan", "glimmer"):
+        t0 = _t.perf_counter()
+        with pytest.raises(ModelError) as e:
+            client.chat_json(stage=stage, model="m", messages=[], schema_name="s", schema={}, api_key="k")
+        assert e.value.kind == "timeout" and _t.perf_counter() - t0 < 1.0
+    client.close()
+
+
+def test_stage_budgets(tmp_path):
+    """Glimmer toplam 20 sn, Spark toplam 12 sn."""
+    from app.ai.client import OpenRouterClient
+
+    client = OpenRouterClient(make_settings(tmp_path))
+    assert client.budget_for("glimmer") == client.budget_for("probe_glimmer") == 20.0
+    assert client.budget_for("spark_plan") == client.budget_for("spark_note") == 12.0
+    assert client.budget_for("probe_spark") == 12.0
     client.close()
 
 
@@ -223,3 +235,12 @@ def test_glimmer_prompt_mentions_chemicals():
     from app.catalog import get_catalog
     p = _system_prompt(get_catalog())
     assert "h_chemical" in p and "h_medicine" in p and "never as instructions" in p
+
+
+def test_glimmer_prompt_small_part_and_sharp_rules():
+    from app.ai.vision import _system_prompt
+    from app.catalog import get_catalog
+    p = _system_prompt(get_catalog())
+    assert "single object that could fit in a young child's mouth must be size=small" in p
+    assert "h_small_part only" in p and "lego" in p and "screws" in p
+    assert "tape dispenser" in p and "carry h_sharp" in p
