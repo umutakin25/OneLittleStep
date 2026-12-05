@@ -26,12 +26,17 @@ def mats_with(**colors):
     return CAT.lookup(None, colors)
 
 
+# Varsayılan son planlar: dört yaklaşım kullanılmış, "play" hiç → sunucu her hedefe play verir (v5.3).
+RECENT_PLAY = ["verbal", "model", "choice", "imitation"]
+
+
 def ctx(mids=("m_cup_pair", "m_book", "m_bowl"), *, mats=None, notes=(), history=(), week=None, exclude=None,
-        exclude_method_id=None, only_goal=None, states=None):
+        exclude_method_id=None, only_goal=None, states=None, recent=None):
     return gen.GenContext(
         mids=list(mids), mats=mats or CAT.materials, goal_states=states or STATES, week_counts=week or {},
         history=list(history), profile_codes={}, age_band="4_5", teacher_notes=list(notes),
         exclude_approach=exclude, exclude_method_id=exclude_method_id, only_goal=only_goal,
+        recent_plan_approaches=list(RECENT_PLAY if recent is None else recent),
     )
 
 
@@ -81,9 +86,13 @@ def test_goals_v2_catalog():
     (["m_book"], ["g_instruction", "g_imitation", "g_naming", "g_turn_taking", "g_joint_attention"]),
     (["m_cup_pair"], ["g_instruction", "g_matching", "g_imitation", "g_naming", "g_turn_taking",
                       "g_joint_attention", "g_counting"]),
-    (["m_book", "m_ball"], ["g_instruction", "g_matching", "g_imitation", "g_naming", "g_turn_taking",
+    # v5.3: farklı adlı iki malzeme eşleştirmeye uymaz; kase (medium) kitaptan (medium) büyük değil
+    (["m_book", "m_ball"], ["g_instruction", "g_imitation", "g_naming", "g_turn_taking",
                             "g_joint_attention", "g_sorting", "g_counting", "g_attributes"]),
-    (["m_bowl", "m_book"], [g["id"] for g in CAT.goals]),
+    (["m_bowl", "m_book"], ["g_instruction", "g_imitation", "g_naming", "g_turn_taking", "g_joint_attention",
+                            "g_sorting", "g_counting", "g_attributes"]),
+    (["m_bowl", "m_spoon"], ["g_instruction", "g_imitation", "g_naming", "g_turn_taking", "g_joint_attention",
+                             "g_concepts", "g_sorting", "g_counting", "g_attributes"]),
 ])
 def test_goal_eligibility(mids, expected):
     assert sorted(g["id"] for g in gen.eligible_goals(CAT, ctx(mids))) == sorted(expected)
@@ -138,7 +147,10 @@ def test_validator_verbal_goal_rejects_model():
     c = ctx(states=states)
     raw = act(goal_id="g_instruction", approach="model")
     assert reject_code(raw, c) == "support_level"
-    assert validate(dict(raw, approach="verbal"), c).approach == "verbal"
+    assert validate(dict(raw, approach="play"), c).approach == "play"
+    # verbal hedefte sunucu model yaklaşımını hiç vermez
+    assert gen.goal_approach(CAT, ctx(states=states, recent=["verbal", "choice", "imitation", "play"]),
+                             "g_instruction") != "model"
 
 
 def test_validator_excluded_approach():
@@ -280,13 +292,16 @@ def test_spark_input_and_prompt():
     assert set(data) == {"eligible_goals", "teacher_notes", "age_band", "profile_codes", "materials",
                          "exclude_approach"}
     eg = {g["id"]: g for g in data["eligible_goals"]}
-    assert set(eg["g_concepts"]) == {"id", "title", "description", "support_level", "suggested",
+    assert set(eg["g_concepts"]) == {"id", "approach", "title", "description", "support_level", "suggested",
                                      "attempts_this_week", "recent_attempts"}
+    assert {g["approach"] for g in data["eligible_goals"]} == {"play"}  # v5.3: sunucunun seçtiği yaklaşım
+    assert "use exactly the approach given for the goal you choose" in system
+    assert "Only ask to put an object inside a container if the container's size is larger" in system
     assert eg["g_concepts"]["recent_attempts"] == [{"approach": "play", "outcome": "assisted"}]
     assert data["teacher_notes"] == [{"text": "[çocuk] renklerle çalışsın", "days_ago": 2}]
     bowl = next(m for m in data["materials"] if m["id"] == "m_bowl")
     assert bowl == {"id": "m_bowl", "label": "Plastik kase", "phrase": "kase", "phrase_acc": "kaseyi",
-                    "tags": ["graspable", "container"], "color": "mavi"}
+                    "tags": ["graspable", "container"], "color": "mavi", "size": "medium"}
     assert data["exclude_approach"] == "model" and "model" not in call["schema"]["properties"]["approach"]["enum"]
     assert call["schema"]["properties"]["goal_id"]["enum"] == [g["id"] for g in data["eligible_goals"]]
 
@@ -297,8 +312,13 @@ TPL_MATS = {
     1: ["m_book"],
     "pair": ["m_cup_pair"],
     2: ["m_book", "m_ball"],
-    "container": ["m_bowl", "m_book"],
+    "container": ["m_bowl", "m_spoon"],
+    "same": ["d_a", "d_b"],
 }
+SAME = {"d_a": {"label": "Bardak", "phrase": "bardak", "phrase_acc": "bardağı", "tags": ["graspable"],
+                "color": None, "size": "medium"},
+        "d_b": {"label": "bardak ", "phrase": "bardak", "phrase_acc": "bardağı", "tags": ["graspable"],
+                "color": None, "size": "medium"}}
 
 
 def _mids_for(tpl):
@@ -307,13 +327,15 @@ def _mids_for(tpl):
         return TPL_MATS["pair"]
     if "container" in tags:
         return TPL_MATS["container"]
+    if tpl.get("needs_same_label"):
+        return TPL_MATS["same"]
     return TPL_MATS[2] if tpl["min_materials"] == 2 else TPL_MATS[1]
 
 
 @pytest.mark.parametrize("tpl", CAT.templates, ids=[t["id"] for t in CAT.templates])
 def test_every_fallback_template_renders(tpl):
     mids = _mids_for(tpl)
-    mats = mats_with(m_book="kırmızı", m_ball="mavi")
+    mats = {**mats_with(m_book="kırmızı", m_ball="mavi"), **SAME}
     slots = gen._template_slots(tpl, mids, mats)
     assert slots is not None
     steps, used = gen.render_template(tpl, slots, mats)
@@ -351,10 +373,10 @@ def test_fallback_prefers_unused_approach_and_next_goal():
     c = ctx(["m_book"], history=hist, only_goal="g_instruction")
     # g_instruction'da tek malzemeyle yalnız tpl_give tutar (verbal, kullanıldı) → gevşetilmiş ikinci tur
     assert gen.fallback_template(CAT, c).method_id == "tpl_give"
-    c = ctx(["m_bowl", "m_book"], history=hist)
+    c = ctx(["m_bowl", "m_spoon"], history=hist)
     fb = gen.fallback_template(CAT, c)
     assert fb.goal_id == gen.eligible_goals(CAT, c)[0]["id"]
-    c = ctx(["m_bowl", "m_book"], history=hist, only_goal="g_instruction", exclude_method_id="tpl_give",
+    c = ctx(["m_bowl", "m_spoon"], history=hist, only_goal="g_instruction", exclude_method_id="tpl_give",
             exclude="verbal")
     fb = gen.fallback_template(CAT, c)
     assert (fb.method_id, fb.approach, fb.reason_code) == ("tpl_put_in", "model", "R_ALTERNATIVE")
@@ -386,7 +408,7 @@ def _pick_first(kw_schema_goal="first"):
     """Şemadaki ilk hedefi seçen, malzemeleri kullanan sahte Spark."""
     def respond(schema, data):
         g = schema["properties"]["goal_id"]["enum"][0]
-        ap = schema["properties"]["approach"]["enum"][-1]
+        ap = data["eligible_goals"][0]["approach"]  # v5.3: sunucunun verdiği yaklaşım
         mats = data["materials"]
         return {"goal_id": g, "based_on_note": False, "approach": ap, "title": "Birlikte oynayalım",
                 "steps": [f"{m['phrase_acc'].capitalize()} masaya koyun." for m in mats[:2]],
@@ -409,13 +431,15 @@ class DynamicFake(FakeClient):
 
 def test_live_plan_spark_activity(live):
     app, c, t, fake = live
-    fake.responses["spark_generate"] = act()
+    fake.responses["spark_generate"] = act(approach="verbal")  # planı olmayan öğrenci: sunucu verbal verir
     r = plan(c, None, ["m_cup_pair", "m_book", "m_bowl"])
     p = r.json()
     assert r.status_code == 201
-    assert (p["source"], p["goal_id"], p["method_id"], p["method_version"]) == ("spark", "g_concepts", "gen_play", 0)
+    assert {g["approach"] for g in _sent(fake)["eligible_goals"]} == {"verbal"}
+    assert (p["source"], p["goal_id"], p["method_id"], p["method_version"]) == ("spark", "g_concepts",
+                                                                                "gen_verbal", 0)
     assert (p["title"], p["method_title"], p["approach"], p["based_on_note"]) == (
-        "İçine, dışına", "İçine, dışına", "play", False)
+        "İçine, dışına", "İçine, dışına", "verbal", False)
     assert p["goal_title"] == "İç/dış, üst/alt kavramları" and p["duration_min"] == 5
     assert [m["id"] for m in p["materials"]] == ["m_cup_pair", "m_bowl"]
     sent = fake.calls[-1]["messages"][1]["content"]
@@ -424,21 +448,32 @@ def test_live_plan_spark_activity(live):
     assert _sent(fake)["teacher_notes"][0]["text"].startswith("Merhaba [veli], evde")
     # deneme: yöntem başlığı plandan, yaklaşım geçmişe girer
     a = c.post(f"{API}/parent/attempts", json={"plan_id": p["id"], "outcome": "assisted"}).json()
-    assert (a["method_id"], a["method_title"], a["goal_title"]) == ("gen_play", "İçine, dışına",
+    assert (a["method_id"], a["method_title"], a["goal_title"]) == ("gen_verbal", "İçine, dışına",
                                                                      "İç/dış, üst/alt kavramları")
-    fake.responses["spark_generate"] = act(approach="imitation", reason_code="R_ALTERNATIVE",
-                                           title="Benim yaptığımı yap")
-    p2 = plan(c, None, ["m_cup_pair", "m_book", "m_bowl"], exclude="gen_play").json()
+    # "Başka yöntem dene": verbal dışarıda; son planlarda kullanılmamış ilk yaklaşım model
+    fake.responses["spark_generate"] = act(approach="model", reason_code="R_ALTERNATIVE",
+                                           title="Önce ben göstereyim")
+    p2 = plan(c, None, ["m_cup_pair", "m_book", "m_bowl"], exclude="gen_verbal").json()
     data = _sent(fake)
-    assert data["exclude_approach"] == "play" and [g["id"] for g in data["eligible_goals"]] == ["g_concepts"]
-    assert data["eligible_goals"][0]["recent_attempts"] == [{"approach": "play", "outcome": "assisted"}]
-    assert p2["method_id"] == "gen_imitation" and p2["reason"] == CAT.reason_texts["R_ALTERNATIVE"]
+    assert data["exclude_approach"] == "verbal" and [g["id"] for g in data["eligible_goals"]] == ["g_concepts"]
+    assert data["eligible_goals"][0]["approach"] == "model"
+    assert data["eligible_goals"][0]["recent_attempts"] == [{"approach": "verbal", "outcome": "assisted"}]
+    assert p2["method_id"] == "gen_model" and p2["reason"] == CAT.reason_texts["R_ALTERNATIVE"]
     # dashboard ve rapor 10 hedeften başlıkları okur; by_goal yalnız denemesi olanlar
     wr = c.get(f"{API}/parent/home").json()["week_report"]
     assert [b["goal_id"] for b in wr["by_goal"]] == ["g_concepts"]
     assert wr["by_goal"][0]["goal_title"] == "İç/dış, üst/alt kavramları"
     dash = t.get(f"{API}/teacher/dashboard").json()
     assert dash["attempts"][0]["method_title"] == "İçine, dışına"
+
+
+def test_live_approach_mismatch_rejected(live):
+    _, c, _, fake = live
+    fake.responses["spark_generate"] = [act(approach="play"), act(approach="verbal")]
+    p = plan(c, None, ["m_cup_pair", "m_book", "m_bowl"]).json()
+    assert p["source"] == "spark" and p["approach"] == "verbal" and len(fake.calls) == 2
+    assert fake.calls[1]["messages"][1]["content"].endswith(
+        "Previous answer was rejected: approach_mismatch. Fix it.")
 
 
 def test_live_unknown_gen_exclude_is_422(live):
@@ -479,7 +514,7 @@ def test_live_teacher_note_masked_and_based_on_note(live):
     a = upload(c, "x.jpg").json()
     assert {m["id"]: m["color"] for m in a["candidates"]} == {"m_bowl": "yeşil", "m_ball": "kırmızı"}
     fake.responses["spark_generate"] = {
-        "goal_id": "g_attributes", "based_on_note": True, "approach": "choice", "title": "Renkleri seç",
+        "goal_id": "g_attributes", "based_on_note": True, "approach": "verbal", "title": "Renkleri seç",
         "steps": ["Kaseyi ve topu yan yana koyun.", "\"Yeşil olanı ver\" deyin.", "Verince rengini söyleyip övün."],
         "materials_used": ["m_bowl", "m_ball"], "duration_min": 4, "reason_code": "R_FIRST_TRY"}
     p = plan(c, a["analysis_id"], ["m_bowl", "m_ball"]).json()
@@ -607,3 +642,113 @@ def test_glimmer_color_schema_prompt_and_candidates():
     assert CAT.materials["m_book"].get("color") is None  # katalog kopyası değişmez
     with pytest.raises(Exception):
         GlimmerObject.model_validate(dict(obj("Kitap", "kitap", "kitabı", None).model_dump(), color="lacivert"))
+
+
+# --- v5.3 düzeltmeleri ---------------------------------------------------------------------
+
+def _dyn(label, size="medium", tags=("graspable",), phrase=None, acc=None):
+    w = label.split()[-1].lower()
+    return {"label": label, "phrase": phrase or w, "phrase_acc": acc or w, "tags": list(tags), "color": None,
+            "size": size}
+
+
+def test_v53_matching_needs_pair_or_same_label():
+    mats = {**CAT.materials, "d_1": _dyn("Bardak"), "d_2": _dyn(" BARDAK "), "d_3": _dyn("Kaşık")}
+    goals = lambda mids: [g["id"] for g in gen.eligible_goals(CAT, ctx(mids, mats=mats))]  # noqa: E731
+    assert "g_matching" in goals(["d_1", "d_2"])  # aynı ad (Türkçe küçük harf, kırpılmış)
+    assert "g_matching" not in goals(["d_1", "d_3"])  # farklı ad
+    assert "g_matching" not in goals(["m_book", "m_ball"])
+    assert "g_matching" in goals(["m_cup_pair"])  # pair
+    tpl = CAT.templates_by_id["tpl_match_choice"]
+    assert tpl["needs_same_label"] is True
+    assert gen._template_slots(tpl, ["d_1", "d_3"], mats) is None
+    assert gen._template_slots(tpl, ["d_3", "d_1", "d_2"], mats) == {"m1": "d_1", "m2": "d_2"}
+
+
+def test_v53_container_must_be_larger():
+    mats = {**CAT.materials,
+            "d_case": _dyn("Kalem kutusu", "small", ("graspable", "container"), "kalem kutusu", "kalem kutusunu"),
+            "d_box": _dyn("Oyuncak kutusu", "large", ("graspable", "container"), "kutu", "kutuyu"),
+            "d_unsure": _dyn("Sepet", "unsure", ("graspable", "container"), "sepet", "sepeti")}
+    goals = lambda mids: [g["id"] for g in gen.eligible_goals(CAT, ctx(mids, mats=mats))]  # noqa: E731
+    assert "g_concepts" not in goals(["d_case", "m_notebook"])  # kalem kutusu (small) + defter (medium)
+    assert "g_concepts" in goals(["m_bowl", "m_spoon"])  # kase (medium) + kaşık (small)
+    assert "g_concepts" not in goals(["m_bowl", "m_book"])  # eşit boy
+    assert "g_concepts" not in goals(["d_unsure", "m_spoon"])  # kabın boyutu bilinmiyor
+    assert "g_concepts" in goals(["m_book", "d_box"])
+    # kalıplarda {o_acc} kaptan küçük malzeme
+    tpl = CAT.templates_by_id["tpl_in_out"]
+    assert gen._template_slots(tpl, ["m_bowl", "m_book"], mats) is None
+    slots = gen._template_slots(tpl, ["m_ball", "m_bowl", "m_spoon"], mats)
+    assert (slots["c"], slots["o"]) == ("m_bowl", "m_spoon")
+    assert gen.render_template(tpl, slots, mats)[0][0] == "Kaseyi masaya koyun, kaşığı yanına bırakın."
+
+
+def test_v53_catalog_sizes():
+    assert all(m.get("size") in ("small", "medium", "large") for m in CAT.materials.values())
+    assert (CAT.materials["m_bowl"]["size"], CAT.materials["m_box"]["size"], CAT.materials["m_spoon"]["size"]) == (
+        "medium", "large", "small")
+
+
+def test_v53_glimmer_size_stored_and_sent(live):
+    _, c, _, fake = live
+    fake.responses["glimmer"] = {"objects": [
+        _o("Plastik kase", "kase", "kaseyi", size="large", kind="container", cid="m_bowl"),
+        _o("Kitap", "kitap", "kitabı", cid="m_book"),
+        _o("Oyuncak araba", "araba", "arabayı", size="medium")], "hazards": []}
+    a = upload(c, "x.jpg").json()
+    did = next(m["id"] for m in a["candidates"] if m["id"].startswith("d_"))
+    assert all(set(m) == {"id", "label", "color"} for m in a["candidates"])  # Material biçimi değişmedi
+    fake.responses["spark_generate"] = ModelError("timeout")
+    p = plan(c, a["analysis_id"], ["m_bowl", "m_book", did]).json()
+    sizes = {m["id"]: m["size"] for m in _sent(fake)["materials"]}
+    assert sizes == {"m_bowl": "large", "m_book": "medium", did: "medium"}  # fotoğraftaki boy katalogdakinin yerine
+    assert "g_concepts" in [g["id"] for g in _sent(fake)["eligible_goals"]]  # büyük kase > kitap
+    assert p["source"] == "fallback"
+
+
+def test_v53_approach_rules():
+    base = dict(recent=[])
+    # plan yoksa sıra: verbal
+    assert gen.goal_approach(CAT, ctx(**base), "g_naming") == "verbal"
+    # en az kullanılan; eşitlikte en uzun süredir kullanılmayan
+    assert gen.goal_approach(CAT, ctx(recent=["verbal", "model", "choice", "imitation", "play"]), "g_naming") == \
+        "play"
+    assert gen.goal_approach(CAT, ctx(recent=["play", "verbal", "verbal"]), "g_naming") == "model"
+    # dışlanan yaklaşım ve verbal hedefte model yok
+    assert gen.goal_approach(CAT, ctx(recent=[], exclude="verbal"), "g_naming") == "model"
+    verbal_states = goal_states(CAT, {"q_one_step": "yes", "q_matching": "yes"})
+    assert gen.goal_approach(CAT, ctx(recent=["verbal"], states=verbal_states), "g_instruction") == "choice"
+    # bu hedefte son sonucu not_done olan yaklaşım (başka seçenek kaldıkça) atlanır
+    hist = [HistoryItem("g_naming", "gen_verbal", "not_done", ())]
+    assert gen.goal_approach(CAT, ctx(recent=[], history=hist), "g_naming") == "model"
+    # tek seçenek kaldıysa not_done olan da kullanılır
+    only = [HistoryItem("g_naming", f"gen_{a}", "not_done", ()) for a in ("verbal", "model", "choice", "imitation",
+                                                                         "play")]
+    assert gen.goal_approach(CAT, ctx(recent=[], history=only), "g_naming") == "verbal"
+    hist_other = [HistoryItem("g_sorting", "gen_verbal", "not_done", ())]
+    assert gen.goal_approach(CAT, ctx(recent=[], history=hist_other), "g_naming") == "verbal"
+
+
+def test_v53_approach_rotation_five_plans(tmp_path):
+    """Aynı öğrenci 5 planda 5 farklı yaklaşım (kısıt yokken)."""
+    settings = make_settings(tmp_path, APP_MODE="live", OPENROUTER_API_KEY="k", GLIMMER_MODEL="g",
+                             SPARK_MODEL="s", DEMO_MODE="true")
+    app = create_app(settings)
+    c = _client(app)
+    app.state.model_client.close()
+    app.state.model_client = DynamicFake(settings, _pick_first())
+    c.post(f"{API}/auth/demo", json={"account": "parent"})
+    approaches = []
+    for _ in range(5):
+        p = plan(c, None, ["m_book", "m_ball"]).json()
+        assert p["source"] == "spark", p
+        approaches.append(p["approach"])
+    assert approaches == ["verbal", "model", "choice", "imitation", "play"]
+
+
+def test_v53_consent_text():
+    assert CAT.consent_text == (
+        "Bu bilgiler teşhis için değil, evde yapılacak etkinlikleri çocuğunuza uygun hale getirmek için kullanılır "
+        "ve öğretmeninizle paylaşılır. Etkinlik önerileri için fotoğraflar, notlarınız ve öğretmen notları adlar "
+        "gizlenerek yapay zekâ ile işlenir; fotoğraflar saklanmaz. Dilediğiniz zaman güncelleyebilirsiniz.")

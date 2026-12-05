@@ -51,6 +51,7 @@ class AnalysisResult:
     excluded: list[dict] = field(default_factory=list)  # [{id, label}]
     dynamic: dict[str, dict] = field(default_factory=dict)  # d_ ID → {label, phrase, phrase_acc, tags, color}
     colors: dict[str, str] = field(default_factory=dict)  # aday ID → renk (v5.1; yalnız dolu olanlar)
+    sizes: dict[str, str] = field(default_factory=dict)  # aday ID → Glimmer boyutu (v5.3)
     gen: bool = False  # mock `gen_` öneki: plan sabit v5 etkinliğidir
 
 
@@ -257,9 +258,12 @@ def decide_analysis(
     catalog_hits = {o.catalog_id for o in remaining if o.catalog_id in cat.materials}
     candidates = [m for m in cat.material_order if m in catalog_hits]
     colors: dict[str, str] = {}
-    for o in remaining:  # katalog eşleşmesinde renk ilk eşleşen nesneden
+    sizes: dict[str, str] = {}
+    for o in remaining:  # katalog eşleşmesinde renk ve boyut ilk eşleşen nesneden
         if o.catalog_id in cat.materials and o.color and o.catalog_id not in colors:
             colors[o.catalog_id] = o.color
+        if o.catalog_id in cat.materials and o.catalog_id not in sizes:
+            sizes[o.catalog_id] = o.size
     dynamic: dict[str, dict] = {}
     for o in remaining:
         if o.catalog_id in cat.materials:
@@ -276,18 +280,21 @@ def decide_analysis(
             "phrase_acc": effective_acc(o.phrase, o.phrase_acc),
             "tags": tags,
             "color": o.color,
+            "size": o.size,
         }
         if o.color:
             colors[did] = o.color
+        sizes[did] = o.size
         candidates.append(did)
     candidates = candidates[:MAX_OBJECTS]
     dynamic = {k: v for k, v in dynamic.items() if k in candidates}
     colors = {k: v for k, v in colors.items() if k in candidates}
+    sizes = {k: v for k, v in sizes.items() if k in candidates}
 
     # 6) aday yoksa manual_required / UNKNOWN_OBJECT
     if not candidates:
         return AnalysisResult("manual_required", "UNKNOWN_OBJECT")
-    return AnalysisResult("ready", None, candidates, excluded, dynamic, colors)
+    return AnalysisResult("ready", None, candidates, excluded, dynamic, colors, sizes)
 
 
 # --- Canlı çağrı -------------------------------------------------------------

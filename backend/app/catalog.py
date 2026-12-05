@@ -57,14 +57,16 @@ class Catalog:
         m = (mats or self.materials)[mid]
         return {"id": mid, "label": m["label"], "color": m.get("color")}
 
-    def lookup(self, dynamic: dict | None = None, colors: dict | None = None) -> dict:
-        """Katalog + bir analizin dinamik (d_) malzemeleri; colors: aday rengi (Glimmer, v5.1)."""
-        if not dynamic and not colors:
+    def lookup(self, dynamic: dict | None = None, colors: dict | None = None, sizes: dict | None = None) -> dict:
+        """Katalog + bir analizin dinamik (d_) malzemeleri; colors: aday rengi (Glimmer, v5.1);
+        sizes: aday boyutu (Glimmer, v5.3; fotoğraftaki boyut katalogdakinin yerine geçer)."""
+        if not dynamic and not colors and not sizes:
             return self.materials
         out = {**self.materials, **(dynamic or {})}
-        for mid, color in (colors or {}).items():
-            if mid in out and color:
-                out[mid] = {**out[mid], "color": color}
+        for key, values in (("color", colors), ("size", sizes)):
+            for mid, v in (values or {}).items():
+                if mid in out and v:
+                    out[mid] = {**out[mid], key: v}
         return out
 
     def goal_question_ids(self) -> list[str]:

@@ -1,6 +1,8 @@
 # OneLittleStep · Backend
 
-FastAPI + SQLite + Pydantic. Ortak API sözleşmesi v5.1'i (`/api/v1`) uygular: e-postalı giriş, işletme/öğretmen/veli davetleri; canlı modda etkinliği Spark yazar. Model çağrıları tek bir OpenRouter istemcisinden geçer: Glimmer (fotoğraf), Spark (etkinlik üretimi) ve Spark (not analizi) ayrı fonksiyonlardır.
+FastAPI + SQLite + Pydantic. Ortak API sözleşmesi v5.3'ü (`/api/v1`) uygular: e-postalı giriş, işletme/öğretmen/veli davetleri; canlı modda etkinliği Spark yazar. Model çağrıları tek bir OpenRouter istemcisinden geçer: Glimmer (fotoğraf), Spark (etkinlik üretimi) ve Spark (not analizi) ayrı fonksiyonlardır.
+
+Canlı adres: **https://app.onelittlestep.app** (Cloudflare Tunnel servisi → bu makinedeki `127.0.0.1:8000`; arayüz ve API aynı origin'den).
 
 Komutlar Windows PowerShell içindir. Hepsi `backend/` dizininde çalıştırılır.
 
@@ -20,12 +22,26 @@ Copy-Item .env.example .env
 
 ## Ayarlar
 
-Ayarlar `backend/.env` dosyasından ya da ortam değişkenlerinden okunur (ortam değişkeni önceliklidir). Bütün liste ve açıklamalar `.env.example` içinde.
+Ayarlar `backend/.env` dosyasından ya da ortam değişkenlerinden okunur (ortam değişkeni önceliklidir). Bütün liste ve açıklamalar `.env.example` içinde. `.env` repoya girmez; anahtarları yalnız bu dosyaya yazın.
 
-- `APP_MODE=mock`: dış ağ çağrısı yapılmaz (mail dahil), test kancaları (dosya adı önekleri, mock not analizi, `X-Test-Fault`, `GET /test/outbox`) açıktır. `SESSION_SECRET` ve `APP_ORIGIN` boşsa geliştirme varsayılanları kullanılır ve logda uyarı çıkar.
-- `APP_MODE=live`: `OPENROUTER_API_KEY`, `GLIMMER_MODEL`, `SPARK_MODEL`, `SESSION_SECRET`, `APP_ORIGIN` zorunludur. Biri eksikse sunucu başlamaz ve eksik ayarları adıyla yazar. Test kancaları yok sayılır.
-- `MAIL_MODE=console` (varsayılan) ya da `resend`. `resend` için `RESEND_API_KEY` ve `MAIL_FROM` zorunludur. `APP_PUBLIC_URL` davet bağlantılarının köküdür (boşsa `APP_ORIGIN` listesinin ilki). `DEMO_MODE=true` iken `POST /auth/demo` açıktır.
-- Eski `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` ayarları v4'te kullanılmaz (`.env`'de kalmaları zararsızdır).
+| Ayar | Anlamı |
+|---|---|
+| `APP_MODE` | `mock` (varsayılan): dış ağ çağrısı yok (mail dahil), test kancaları (dosya adı önekleri, mock not analizi, `X-Test-Fault`, `GET /test/outbox`) açık. `live`: Glimmer ve Spark gerçek çağrılır, test kancaları yok sayılır. |
+| `OPENROUTER_API_KEY` ya da `GLIMMER_API_KEY` + `SPARK_API_KEY` | Canlıda zorunlu. Ayrı anahtar verilirse ortak anahtarın yerine geçer. |
+| `GLIMMER_MODEL`, `SPARK_MODEL` | Canlıda zorunlu model adları. |
+| `SESSION_SECRET` | Canlıda zorunlu. Mock'ta boşsa geliştirme varsayılanı kullanılır, logda uyarı çıkar. |
+| `APP_ORIGIN` | İzinli Origin listesi (virgülle). Canlı: `https://app.onelittlestep.app,http://localhost:8000`. |
+| `COOKIE_SECURE` | HTTPS'te `true`. |
+| `FRONTEND_DIST` | Derlenmiş arayüz klasörü (canlı: `../frontend/dist`). |
+| `MAIL_MODE` | `console` (varsayılan, mail logda) ya da `resend`. |
+| `RESEND_API_KEY`, `MAIL_FROM` | `MAIL_MODE=resend` için zorunlu. Gönderen: `OneLittleStep <giris@mail.onelittlestep.app>`. |
+| `APP_PUBLIC_URL` | Davet bağlantılarının kökü (canlı: `https://app.onelittlestep.app`; boşsa `APP_ORIGIN` listesinin ilki). |
+| `DEMO_MODE` | `true` iken `POST /auth/demo` (sahne yedeği girişi) açık. |
+| `AUTH_IP_LIMIT` | Aynı IP'den 15 dakikada giriş isteği sınırı (varsayılan 60; herkes aynı WiFi'daysa artırın). |
+| `REASONING_EFFORT` | Model çağrılarındaki `reasoning.effort` (varsayılan `low`). |
+| `SQLITE_PATH` | Veritabanı dosyası (varsayılan `data/onelittlestep.sqlite3`). |
+
+Canlıda zorunlu ayarlardan biri eksikse sunucu başlamaz ve eksikleri adıyla yazar.
 
 ## Sunucuyu başlatma
 
@@ -60,20 +76,11 @@ python -m uvicorn app.main:get_app --factory --host 127.0.0.1 --port 8000 --no-a
 
 `/api` rotaları önce gelir. Diğer GET yolları `FRONTEND_DIST` içinde dosya varsa onu, yoksa `index.html` döner (`/davet/{token}` gibi SPA yolları dahil). Bilinmeyen `/api/...` yolları JSON 404 döner.
 
-## Tünel (Cloudflare Quick Tunnel)
+## Canlı yayın (app.onelittlestep.app)
 
-```powershell
-cloudflared tunnel --url http://localhost:8000
-```
-
-Çıkan `https://….trycloudflare.com` adresini `APP_ORIGIN` listesine ekleyin, `COOKIE_SECURE=true` yapın ve backend'i yeniden başlatın:
-
-```powershell
-$env:APP_ORIGIN="https://ornek.trycloudflare.com,http://localhost:8000"
-$env:COOKIE_SECURE="true"
-```
-
-Doğrulama kaydı (2026-12-05, **mock**): derlenmiş arayüz `FRONTEND_DIST` ile sunuldu, Quick Tunnel HTTPS adresinden `/`, `/kayit?davet=…`, `/ogretmen`, `manifest.webmanifest` ve `sw.js` açıldı. Kayıt, `Secure` çerez, ön tanıma, fotoğraf, plan, alternatif yöntem, not ile sonuç, idempotent tekrar, yedek kodla giriş, öğretmen paneli ve notu ile yabancı Origin reddi tünel üzerinden geçti. Gerçek telefonda PWA kurulumu **doğrulanmadı**.
+- Backend bu makinede `127.0.0.1:8000`'de `.env` ile (`APP_MODE=live`, `FRONTEND_DIST=../frontend/dist`) çalışır; komut yukarıdaki gibidir (`--no-access-log`).
+- Dış adres, Windows servisi olarak kurulu **Cloudflare named tunnel** (`cloudflared`, otomatik başlar) ile `app.onelittlestep.app` → `http://localhost:8000` yönlenir. Servis bir kez yönetici olarak `cloudflared.exe service install <tünel belirteci>` ile kurulur; belirteç Cloudflare panelindedir, repoya girmez. Durum: `Get-Service cloudflared`.
+- Güncelleme sırası: veritabanını yedekle (`data/onelittlestep.sqlite3.bakN`) → `git fetch origin; git merge origin/main` → arayüz değiştiyse `cd ..\frontend; npm ci; npm run build; cd ..\backend` → testler → uvicorn'u yeniden başlat → `https://app.onelittlestep.app/api/v1/health`. Geri dönüş: yedeği geri koy, önceki main commit'ine dön, yeniden başlat. Tünele ve `.env`'e dokunulmaz.
 
 ## Seed sıfırlama
 
@@ -94,7 +101,7 @@ Seed (kurgusal, e-postalar `.test`): işletme `c_demo` "Demo Rehabilitasyon Merk
 python -m app.cli create-center --name "Merkez adı" --admin-email yonetici@ornek.com
 ```
 
-  Komut yöneticiye davet maili atar ve bağlantıyı ekrana da yazar (7 gün, tek kullanımlık).
+  Komut yöneticiye davet maili atar ve bağlantıyı ekrana da yazar (7 gün, tek kullanımlık). Canlıda `.env` okunur; mail `MAIL_MODE`'a göre gider.
 - Yönetici öğretmeni (`POST /admin/invites`), öğretmen veliyi (`POST /teacher/students/{id}/invites`) davet eder. Mail gönderilemezse yanıt yine 201'dir ve `link` elden paylaşılabilir; log'a `mail_error` düşer.
 - Eski (v3) veritabanı açılınca: öğretmenlere işletme, öğretmen ve velilere kullanıcı kaydı, veli–öğrenci bağı oluşturulur; eski kodla açılmış oturumlar kapanır. Seed dışındaki taşınan hesapların e-postası yoktur; girebilmeleri için yeniden davet edilmeleri gerekir.
 
@@ -104,13 +111,15 @@ python -m app.cli create-center --name "Merkez adı" --admin-email yonetici@orne
 python -m pytest -q
 ```
 
-- `tests/test_rules.py`: uygunluk, deterministik seçim, "Bilinen durumlar" ve "Uyarlama örneği", Spark plan doğrulaması.
+Dış ağ kullanılmaz; canlı mod sahte bir OpenRouter istemcisiyle sınanır.
+
+- `tests/test_rules.py`: eski kalıp yolu (mock): uygunluk, deterministik seçim, "Bilinen durumlar" ve "Uyarlama örneği".
 - `tests/test_masking.py`: not maskeleme (büyük/küçük harf, Türkçe İ/ı, ekler: "Deniz'in", "Denizle", "DENİZ'İN").
 - `tests/test_api.py`: mock modda bütün uç noktalar, hata gövdeleri, yetki, idempotency, eşzamanlı kayıt, fotoğraf doğrulama.
-- `tests/test_generator.py`: v5/v5.1 etkinlik üretimi (sahte Spark): hedef uygunluğu ve sırası, denetleyici (yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, emoji, verbal hedefte `model`, renk), yeniden deneme, iki ret ve 20 sn aşımı → fallback, 15 kalıbın Türkçe çıktısı, öğretmen notu (maskeli, son 3), `based_on_note`, Glimmer rengi, hedef rotasyonu, mock `gen_` öneki.
-- `tests/test_auth.py`: v4 kod akışı, hız sınırı, davetler, yetki zinciri, demo girişi, outbox, mail hataları, `create-center`, v3 → v4 taşıma.
-- `tests/test_vision.py`: v3.1 Glimmer kuralları (6 adım), ad doğrulaması, `phrase_acc` yedeği, `open_` mock öneki.
-- `tests/test_live_paths.py`: canlı mod mantığı sahte bir OpenRouter istemcisiyle (dış ağ yok).
+- `tests/test_generator.py`: v5–v5.3 etkinlik üretimi: hedef uygunluğu ve sırası, eşleştirme (pair ya da aynı adlı 2 malzeme), boyut ("kaptan küçük"), sunucunun yaklaşım seçimi ve dönüşümü, denetleyici (yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, emoji, verbal hedefte `model`, renk, `approach_mismatch`), yeniden deneme ve 16/22/6 sn bütçeleri, fallback, 15 kalıbın Türkçe çıktısı, öğretmen notu (maskeli, son 3), `based_on_note`, Glimmer rengi ve boyutu, onay metni, mock `gen_` öneki.
+- `tests/test_auth.py`: v4 kod akışı, hız sınırı (`AUTH_IP_LIMIT`), davetler, ayrılmış velinin yeniden daveti, yetki zinciri, demo girişi, outbox, mail hataları, `create-center`, v3 → v4 taşıma.
+- `tests/test_vision.py`: Glimmer kuralları (6 adım), ad doğrulaması, `phrase_acc` yedeği, renk, kalem kutusu muafiyeti, mock önekleri.
+- `tests/test_live_paths.py`: canlı mod mantığı (Glimmer kararları, dinamik malzeme, not analizi, aşama bütçeleri).
 
 ## Canlı model doğrulama
 
@@ -119,7 +128,7 @@ $env:OPENROUTER_API_KEY="sk-or-..."
 python -m app.cli probe-models
 ```
 
-Kurgusal bir görselle bir Glimmer çağrısı ve bir Spark metin çağrısı yapar, süreleri ve doğrulama sonucunu yazar. Glimmer çağrısı toplam 20, Spark çağrısı toplam 12 saniyelik bütçeyle, otomatik retry olmadan ve `reasoning: {effort: "low"}` ile gider (`REASONING_EFFORT` ile değiştirilebilir).
+Kurgusal bir görselle bir Glimmer çağrısı ve bir Spark metin çağrısı yapar, süreleri ve doğrulama sonucunu yazar. Glimmer çağrısı toplam 20, Spark çağrısı toplam 12 saniyelik bütçeyle (etkinlik üretimi `stage=spark_generate` 16 sn), otomatik retry olmadan ve `reasoning: {effort: "low"}` ile gider (`REASONING_EFFORT` ile değiştirilebilir).
 
 ## Yapı
 
@@ -131,6 +140,7 @@ app/
   deps.py        oturum, rol kontrolü, hız sınırı
   mail.py        mail arayüzü: console ve Resend
   db.py          şema, taşıma, seed, test seed'i
+  cli.py         reset-db, probe-models, create-center
   config.py      ayarlar
   catalog.py     content/*.json yükleyici, Türkçe büyük/küçük harf
   profile.py     ön tanıma doğrulama, özet, hedef türetme
@@ -156,16 +166,20 @@ content/         sürümlü demo katalog (uzman incelemesinden geçmemiştir)
 - `week_report.by_goal` yalnız bu hafta denemesi olan hedefleri katalog (`goals.v2.json`) sırasıyla içerir (v5). `last_activity_at` öğrencinin en son deneme zamanıdır (yoksa `null`).
 - Ön tanıma veli başınadır. Öğretmen panelindeki `Student.profile`, o öğrencinin en son tamamlanan profilidir.
 - Plan `materials` alanı adımlarda kullanılan malzemelerdir (fazla seçilen malzemeler yok sayılır).
-- Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır. v5.1: her nesnede `color` (11 renk ya da null); adayın rengi analiz kaydında (`analyses.candidate_colors`) tutulur ve `Material.color` olarak döner. L-3b: "kalem kutusu" ve "kalemlik" anahtar kelime ağından muaftır, tek başına kalem `h_sharp` kalır.
+- Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır. v5.1: her nesnede `color` (11 renk ya da null); adayın rengi analiz kaydında (`analyses.candidate_colors`) tutulur ve `Material.color` olarak döner. v5.3: adayın boyutu da (`analyses.candidate_sizes`) tutulur; yalnız Spark'a ve uygunluk kurallarına gider, `Material` biçimi değişmez. L-3b: "kalem kutusu" ve "kalemlik" anahtar kelime ağından muaftır, tek başına kalem `h_sharp` kalır.
 - `excluded` etiketinde nesne adı yalnız ad doğrulamasından geçerse gösterilir; geçmezse tehlike etiketi ya da "Küçük nesne" / "Boyutu belirsiz nesne" yazılır.
 - Eski veritabanlarına yeni sütunlar ve v4 tabloları başlangıçta otomatik eklenir (`app/db.py::migrate`, `migrate_data`).
 - E-postası başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner. İstisna: hiçbir öğrenciye aktif bağı kalmamış (öğretmenin çıkardığı) velinin adresine veli daveti 201 döner; kabulde aynı hesap yeni öğrenciye bağlanır, adı güncellenir. Ön tanıma velinin o anki öğrencisine aittir: başka bir çocuğa bağlanan veli ön tanımayı yeniden doldurur.
 
-## Etkinlik üretimi (v5 / v5.1)
+## Etkinlik üretimi (v5 – v5.3)
 
 - **Yalnız `APP_MODE=live`.** Mock yol ve "Bilinen durumlar" değişmez (eski 2 hedef, 5 kalıp); mock'ta v5 için `gen_` fotoğraf öneki vardır (`safe_` adayları, sabit "İçine, dışına" etkinliği; "Başka yöntem dene" → "Benim yaptığımı yap").
-- İçerik: `content/goals.v2.json` (10 hedef; `pair_ok` alanı "bir `pair` ya da 2 malzeme" koşulunu taşır), `content/safety_terms.v1.json` (yasak terimler; `*` ile biten kök, diğerleri tam kelime), `content/fallback_templates.v1.json` (15 kalıp). `methods.v1.json` kalıplarında `approach`, `approach_labels` ve `G_TEACHER_NOTE` var.
-- Akış (`app/ai/generator.py`): uygun hedefler sıralanır (bu haftaki deneme az → `suggested` → katalog) → Spark (`stage=spark_generate`, 16 sn — v5.2, canlı ölçümden; `temperature` 0.7) hedefi seçip etkinliği yazar → `validate_generated` → ret olursa ve en az 6 sn kaldıysa bir kez daha (mesaja `Previous answer was rejected: <kod>. Fix it.`) → toplam 22 sn → fallback kalıbı → o da tutmazsa eski kalıp yolu. Ret ve fallback sebepleri log'a yalnız kod olarak yazılır (`gen_reject=banned_term`, `gen_fallback=model_timeout`).
+- İçerik: `content/goals.v2.json` (10 hedef), `content/safety_terms.v1.json` (yasak terimler; `*` ile biten kök, diğerleri tam kelime), `content/fallback_templates.v1.json` (15 kalıp), `content/materials.v1.json` (her girdide `size`: `small|medium|large`). `methods.v1.json` kalıplarında `approach`, `approach_labels` ve `G_TEACHER_NOTE` var.
+- **Hedef uygunluğu:** en az `min_materials` malzeme (`pair_ok` hedefte tek bir `pair` da olur) ve `needs_tags`. v5.3: `g_matching` yalnız bir `pair` ya da adı (Türkçe küçük harf, kırpılmış) aynı 2 malzemeyle (`needs_same_label`; `tpl_match_choice` kalıbı da). `container` gereken hedef ve kalıplarda (`g_concepts`, `tpl_put_in`, `tpl_in_out`) kabın boyutu biliniyor ve ötekinden kesin büyük olmalı ("kaptan küçük"; `small` < `medium` < `large`, `unsure` bilinmiyor). Boyut fotoğraf adayında Glimmer'dan, elle seçimde katalogdan gelir; kalıplarda `{o_acc}` kaptan küçük malzemedir.
+- **Yaklaşım (v5.3, sunucu seçer):** beş yaklaşımdan dışlananlar çıkarılır (`exclude_method_id`'deki yaklaşım; hedef `verbal` ise `model`; bu hedefte son sonucu `not_done` olan, başka seçenek kaldıkça). Kalanlardan öğrencinin son 10 planında en az kullanılan, eşitlikte en uzun süredir kullanılmayan, o da eşitse `verbal, model, choice, imitation, play` sırası. Her uygun hedef `eligible_goals` içinde `approach` ile gider; Spark o yaklaşımı kullanmazsa `approach_mismatch` reddi. Kısıt yokken aynı öğrencinin 5 planı 5 farklı yaklaşım alır.
+- **Akış** (`app/ai/generator.py`): uygun hedefler sıralanır (bu haftaki deneme az → `suggested` → katalog) → Spark (`stage=spark_generate`, 16 sn; `temperature` 0.7) hedefi seçip etkinliği yazar; her malzemenin `tags`, `color`, `size` değeri gider → `validate_generated` → ret olursa ve en az 6 sn kaldıysa bir kez daha (mesaja `Previous answer was rejected: <kod>. Fix it.`) → toplam 22 sn → fallback kalıbı → o da tutmazsa eski kalıp yolu → 409. Ret ve fallback sebepleri log'a yalnız kod olarak yazılır (`gen_reject=banned_term`, `gen_fallback=model_timeout`).
+- **Denetim kodları:** `schema`, `step_length`, `goal_not_eligible`, `based_on_note_without_notes`, `excluded_approach`, `reason_code`, `material_not_confirmed`, `material_not_in_steps`, `banned_term`, `forbidden_content`, `support_level`, `color_mismatch`, `approach_mismatch`.
 - Spark'a son 3 öğretmen notu (tarih sınırı yok, yeniden eskiye, `days_ago`) gider; çocuk adı `[çocuk]`, velinin adı `[veli]` ile maskelenir (veli adı maskelemesi sözleşmede yok, güvenli taraf: seed notu "Merhaba Ayşe Hanım" ile başlıyor). Fotoğraf, ham veli notu ve kimlikler gitmez.
-- Plan: `title`, `approach`, `based_on_note` alanları (`plans` tablosuna eklendi). Spark etkinliğinde `method_id` = `gen_{approach}`, `method_version` = 0; fallback kalıbında `tpl_…`. "Başka yöntem dene"de `gen_X` için hedef, bu öğrencinin o yöntemle kurulan son planından alınır; bulunamazsa 422.
+- Plan: `title`, `approach`, `based_on_note` alanları. Spark etkinliğinde `method_id` = `gen_{approach}`, `method_version` = 0; fallback kalıbında `tpl_…`. "Başka yöntem dene"de `gen_X` için hedef, bu öğrencinin o yöntemle kurulan son planından alınır; bulunamazsa 422.
 - Ana sayfadaki `goals` listesi yalnız ön tanımaya bağlı iki hedefi gösterir (bilgi amaçlı); 10 hedef rapor ve panelde katalog başlıklarıyla görünür.
+- Ön tanıma onay metni (`content/onboarding.v1.json` `consent_text`, v5.3) fotoğrafların, notların ve öğretmen notlarının adlar gizlenerek yapay zekâyla işlendiğini ve fotoğrafların saklanmadığını söyler.

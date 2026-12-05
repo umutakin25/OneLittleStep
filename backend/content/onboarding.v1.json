@@ -1,7 +1,7 @@
 {
   "catalog_version": "2026-12-04.demo",
   "note": "Ön tanıma formu. Teşhis veya değerlendirme değildir; etkinlikleri öğretmenin hedeflerine göre ayarlamak için kullanılır. Özet satırları yalnız buradaki şablonlardan üretilir, model kullanılmaz. 'unknown' cevabı için özet satırı üretilmez.",
-  "consent_text": "Bu bilgiler teşhis için değil, etkinlikleri öğretmeninizin belirlediği hedeflere göre ayarlamak için kullanılır ve öğretmeninizle paylaşılır. Dilediğiniz zaman güncelleyebilirsiniz.",
+  "consent_text": "Bu bilgiler teşhis için değil, evde yapılacak etkinlikleri çocuğunuza uygun hale getirmek için kullanılır ve öğretmeninizle paylaşılır. Etkinlik önerileri için fotoğraflar, notlarınız ve öğretmen notları adlar gizlenerek yapay zekâ ile işlenir; fotoğraflar saklanmaz. Dilediğiniz zaman güncelleyebilirsiniz.",
   "questions": [
     {
       "id": "q_age_band",
