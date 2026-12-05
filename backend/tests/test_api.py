@@ -562,7 +562,7 @@ def test_dynamic_id_rules(app, parent):
 
 def test_materials_endpoint_is_catalog_only(parent):
     ids = [m["id"] for m in parent.get("/api/v1/materials").json()["materials"]]
-    assert len(ids) == 24 and not any(i.startswith("d_") for i in ids)
+    assert len(ids) == 25 and "m_cup" in ids and not any(i.startswith("d_") for i in ids)
 
 
 def test_migration_adds_columns_to_old_db(tmp_path):

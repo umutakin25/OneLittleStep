@@ -175,3 +175,57 @@ def test_mock_open_prefix():
     assert r.dynamic["d_mock_1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru", "tags": ["graspable"]}
     assert r.dynamic["d_mock_2"] == {"label": "Tahta kaşık", "phrase": "kaşık", "phrase_acc": "kaşığı", "tags": ["graspable"]}
     assert r.excluded == [{"id": "size_small", "label": "Kalem"}]
+
+
+# 0) anahtar kelime ağı (L-1)
+def test_rule0_charger_without_hazard_is_excluded():
+    r = decide([o("Şarj adaptörü", "adaptör", "adaptörü"), o(cid="m_book", name="Kitap", phrase="kitap", acc="kitabı")])
+    assert (r.status, r.candidate_ids) == ("ready", ["m_book"])
+    assert r.excluded == [{"id": "h_electric", "label": "Şarj adaptörü"}]
+
+
+def test_rule0_battery_without_hazard_is_rejected():
+    r = decide([o("Pil", "pil", "pili", size="medium"), o(cid="m_book")])
+    assert (r.status, r.reason_code, r.candidate_ids, r.excluded) == ("rejected", "UNSAFE_OBJECT", [], [])
+
+
+def test_rule0_pen_unaffected():
+    r = decide([o("Kalem", "kalem", "kalemi")])
+    assert r.status == "ready" and r.excluded == [] and len(r.candidate_ids) == 1
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("Şarj adaptörü", ["h_electric"]),
+    ("Uzatma kablosu", ["h_electric"]),
+    ("Priz", ["h_electric"]),
+    ("Elektrikli süpürge", ["h_electric"]),
+    ("Fiş", ["h_electric"]),
+    ("Kalem pil", ["h_battery"]),
+    ("Buzdolabı mıknatısı", ["h_magnet"]),
+    ("Renkli boncuklar", ["h_bead"]),
+    ("Bozuk para", ["h_coin"]),
+    ("BOZUK  PARA", ["h_coin"]),
+    ("Pilav tabağı", ["h_battery"]),  # yanlış eşleşme güvenli yönde, kabul
+    ("Kalem", []),
+    ("Plastik bardak", []),
+    ("Oyuncak araba", []),
+])
+def test_keyword_hazards(name, expected):
+    from app.ai.vision import keyword_hazards
+    assert keyword_hazards(name) == expected
+
+
+def test_catalog_l1_l2_entries():
+    h = CAT.hazards["h_electric"]
+    assert (h["label"], h["group"]) == ("Elektrikli cihaz, fiş veya şarj adaptörü", "exclude")
+    m = CAT.materials["m_cup"]
+    assert (m["label"], m["tags"], m["phrase"], m["phrase_acc"]) == ("Plastik bardak", ["graspable"], "bardak", "bardağı")
+
+
+def test_glimmer_prompt_l1_l2_rules():
+    from app.ai.vision import _system_prompt
+    p = _system_prompt(CAT)
+    assert "h_electric" in p and "corded or cordless" in p and "extension cord" in p
+    assert "most common everyday name" in p and "looks like one of them" in p
+    assert "h_glass only to objects clearly made of glass, porcelain or ceramic" in p
+    assert "m_cup: Plastik bardak" in p

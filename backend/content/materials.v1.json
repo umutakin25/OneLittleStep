@@ -51,6 +51,15 @@
       "phrase_acc": "bardağı"
     },
     {
+      "id": "m_cup",
+      "label": "Plastik bardak",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "bardak",
+      "phrase_acc": "bardağı"
+    },
+    {
       "id": "m_sock_pair",
       "label": "Çorap çifti",
       "tags": [
