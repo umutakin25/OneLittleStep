@@ -12,6 +12,7 @@ from app.main import create_app
 TEACHER = "111111"
 PARENT = "222222"
 INVITE = "DENIZTEST"
+INVITE2 = "ELATEST"
 ORIGIN = "http://localhost:5173"
 
 
@@ -21,6 +22,7 @@ def make_settings(tmp_path, **over):
         "TEACHER_CODE": TEACHER,
         "PARENT_CODE": PARENT,
         "INVITE_CODE": INVITE,
+        "INVITE_CODE_2": INVITE2,
         "SESSION_SECRET": "test-secret",
         "APP_ORIGIN": "http://localhost:5173,http://localhost:8000",
         "COOKIE_SECURE": "false",

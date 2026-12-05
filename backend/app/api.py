@@ -311,6 +311,7 @@ def _attempt_public(cat: Catalog, r) -> dict:
     g = cat.goals_by_id.get(r["goal_id"], {})
     return {
         "id": r["id"],
+        "student_id": r["student_id"],
         "plan_id": r["plan_id"],
         "goal_id": r["goal_id"],
         "goal_title": g.get("title"),

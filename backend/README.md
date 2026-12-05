@@ -23,7 +23,7 @@ Copy-Item .env.example .env
 Ayarlar `backend/.env` dosyasından ya da ortam değişkenlerinden okunur (ortam değişkeni önceliklidir). Bütün liste ve açıklamalar `.env.example` içinde.
 
 - `APP_MODE=mock`: dış ağ çağrısı yapılmaz, test kancaları (dosya adı önekleri, mock not analizi, `X-Test-Fault`) açıktır. Kod ayarları boşsa geliştirme varsayılanları kullanılır ve logda uyarı çıkar.
-- `APP_MODE=live`: `OPENROUTER_API_KEY`, `GLIMMER_MODEL`, `SPARK_MODEL`, `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `SESSION_SECRET`, `APP_ORIGIN` zorunludur. Biri eksikse sunucu başlamaz ve eksik ayarları adıyla yazar. Test kancaları yok sayılır.
+- `APP_MODE=live`: `OPENROUTER_API_KEY`, `GLIMMER_MODEL`, `SPARK_MODEL`, `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` (`INVITE_CODE` ile aynı olamaz), `SESSION_SECRET`, `APP_ORIGIN` zorunludur. Biri eksikse sunucu başlamaz ve eksik ayarları adıyla yazar. Test kancaları yok sayılır.
 
 ## Sunucuyu başlatma
 
@@ -79,7 +79,7 @@ Doğrulama kaydı (2026-12-05, **mock**): derlenmiş arayüz `FRONTEND_DIST` ile
 python -m app.cli reset-db
 ```
 
-Veritabanı dosyası silinir ve seed yeniden kurulur. Sunucu her başlangıçta şemayı ve seed'i idempotent olarak kurar; `INVITE_CODE` ve `PARENT_CODE` değerleri ortamdan eşitlenir.
+Veritabanı dosyası silinir ve seed yeniden kurulur. Sunucu her başlangıçta şemayı ve seed'i idempotent olarak kurar; `INVITE_CODE`, `INVITE_CODE_2` ve `PARENT_CODE` değerleri ortamdan eşitlenir.
 
 Seed (kurgusal): öğretmen "Elif Hanım" (Demo Rehabilitasyon Merkezi), öğrenci `s_demo` ("Deniz"), ön tanıması tamamlanmış demo veli "Ayşe Hanım" (`PARENT_CODE`), örnek bir öğretmen notu. Test seed'i: `s_other`, `pl_other`, `at_other` hiçbir koddan erişilemeyen ayrı bir ilişkidedir.
 
