@@ -2,6 +2,24 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Canlı prova 5 · v5.3, app.onelittlestep.app (2026-12-05) · **live**
+
+Sunucu: `https://app.onelittlestep.app`, `mode: live`, `demo_mode: true`; v5.3 canlıda (onay metni v5.3 cümlesi, salt okuma kontrolü). Komut: `tools/live_probe.py --photo 3.jpg --v5-plans 8`. Masa: Canlı prova 4'teki aynı gerçek masa (kırmızı defter, kapalı şeffaf kalem kutusu, plastik bardak, adaptör, kulaklık); V5-1 ve V5-2 bu masada görülmüştü. Canlı veritabanına demo veli (Deniz) adına 8 plan ve sonucu daha yazıldı.
+
+| Kontrol | Canlı prova 4 (v5) | Canlı prova 5 (v5.3) |
+|---|---|---|
+| Farklı yaklaşım (8 plan, ölçüt ≥ 4) | 3 (play 6) | **5** (verbal 2, imitation 2, model 2, play 1, choice 1) ✔ |
+| Farklı hedef (ölçüt ≥ 4) | 8 | **7** ✔ |
+| **V5-1** eşi olmayan malzemeyle "Aynısını bul" | 2 plan | **yok** ✔ (`g_matching` hiç seçilmedi; masada eş yok) |
+| **V5-2** büyük nesneyi küçük kaba koydurma | 2 plan | **yok** ✔ (`g_concepts` hiç seçilmedi; "içine" geçen adım yok) |
+| Otomatik denetim (yasak terim, malzeme, ham ID, hitap, renk) | temiz | temiz ✔ |
+| `source` | spark 7, fallback 1 | **spark 8** |
+| Plan süresi | 3.5–12.1 s, ort. 6.2 | 4.0–13.9 s, ort. 10.5 (bütçe v5.2: Spark 16 s) |
+
+- Plan 7 (`g_attributes`, play) boyutu doğru kullandı: "Bu büyük, kırmızı defter…", "Bu küçük kalem kutusu…".
+- **V5-6 · Bilgi: yaklaşım ile içerik tam örtüşmüyor.** Plan 1 `approach: verbal` ama etkinlik taklit: *Kalem kutusunu havaya kaldırın ve neşeyle "Hadi sen de kaldır" deyin.* Hedef `g_imitation` olduğu için kabul edilebilir; denetim yalnız alanı karşılaştırıyor, içeriği değil.
+- **Bekliyor:** iki renkli malzemeli (kırmızı + mavi) masayla renk notu testi; fotoğraf gelince eklenecek. (v5.1 renk notu tek renkle Canlı prova 4'te geçmişti.)
+
 ## Koşu 11 · v5.3, main @ `ce104e8`: `qa/v53` (2026-12-05)
 
 İlk hazırlık `main` @ `20b010f` (yalnız v5.3 dokümanları) üzerinde yapıldı. Sonra `origin/main` @ `ce104e8` birleştirildi: backend v5.3 (`dc676e9`, PR #25: eşleştirme, boyut, sunucunun yaklaşım seçimi, onay metni). v5.3 kurallarının çoğu yalnız canlı modda (Spark) çalışır; mock planlar değişmez.
