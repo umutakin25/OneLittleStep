@@ -104,7 +104,7 @@ def test_live_dynamic_material_plan(live):
     assert (p["method_id"], p["title"], p["approach"]) == ("gen_verbal", "Araba nerede?", "verbal")
     sent = json.loads(fake.calls[-1]["messages"][1]["content"].split("\n", 1)[1])
     assert sent["materials"] == [{"id": did, "label": "Oyuncak araba", "phrase": "araba", "phrase_acc": "arabayı",
-                                  "tags": ["graspable"], "color": None}]
+                                  "tags": ["graspable"], "color": None, "size": "medium"}]
 
 
 def test_spark_note_valid_and_masked(live):

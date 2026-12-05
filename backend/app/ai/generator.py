@@ -41,11 +41,12 @@ Choosing the goal:
 - teacher_notes are newest first; the newest note matters most.
 Writing the activity:
 - Use ONLY the confirmed materials. Refer to each one with its Turkish phrase or phrase_acc. Do not add any other object.
+- Only ask to put an object inside a container if the container's size is larger than the object's size. Respect sizes.
 - If you mention colours, use only the colour values given for the materials (e.g. a green cup and a red ball -> "Yeşil olanı ver").
 - 1 to 3 steps, each one clear sentence of 10-160 characters, addressed to the parent in polite plural imperative ("Kaseyi masaya koyun."). Put the exact words the parent says in double quotes.
 - Safe and concrete: nothing in the mouth, no eating, throwing, climbing, water, heat, cutting, cords around the body, small parts.
 - No diagnostic or clinical words (autism, diagnosis, therapy, delay, deficit). Never use the child's name. Warm tone; praise at the end when natural.
-- approach: verbal, model, choice, imitation or play. Prefer one not used in recent_attempts for that goal, never the excluded one, avoid one whose last outcome was not_done. If the goal's support_level is verbal, do not pick model.
+- approach: use exactly the approach given for the goal you choose, and design the activity in that style (verbal = clear spoken instruction, model = parent shows first, choice = child chooses between options, imitation = child copies the parent's action, play = playful game).
 - Fit age_band and the last outcomes: after not_done make it easier (fewer steps, show first); after independent make it a little harder.
 - title: max 50 characters, Turkish, no emoji.
 - reason_code: R_ALTERNATIVE if exclude_approach is set; R_FIRST_TRY if the chosen goal has no previous attempt or its last outcome is unclear; otherwise R_PREV_<LAST OUTCOME IN UPPERCASE>.
@@ -68,6 +69,7 @@ class GenContext:
     exclude_approach: str | None = None
     exclude_method_id: str | None = None
     only_goal: str | None = None  # "Başka yöntem dene": yalnız mevcut hedef
+    recent_plan_approaches: list[str] = field(default_factory=list)  # öğrencinin son 10 planı, yeniden eskiye
 
 
 @dataclass
@@ -89,13 +91,48 @@ def _tags(mats: dict, mid: str) -> set[str]:
     return set(mats[mid].get("tags", []))
 
 
+SIZE_RANK = {"small": 0, "medium": 1, "large": 2}  # unsure / yok: bilinmiyor
+
+
+def container_pair(mids: list[str], mats: dict) -> tuple[str, str] | None:
+    """v5.3 "kaptan küçük": container etiketli bir kap ve boyutu bilinen, kaptan kesin küçük başka bir malzeme
+    (kabın boyutu da bilinmeli). (kap, öteki) ya da None."""
+    for c in mids:
+        if "container" not in _tags(mats, c) or mats[c].get("size") not in SIZE_RANK:
+            continue
+        for o in mids:
+            if o != c and mats[o].get("size") in SIZE_RANK and SIZE_RANK[mats[c]["size"]] > SIZE_RANK[mats[o]["size"]]:
+                return c, o
+    return None
+
+
+def same_label_pair(mids: list[str], mats: dict) -> tuple[str, str] | None:
+    """v5.3: adı (Türkçe küçük harf, kırpılmış) aynı iki malzeme."""
+    seen: dict[str, str] = {}
+    for m in mids:
+        key = " ".join(tr_lower(mats[m]["label"]).split())
+        if key in seen:
+            return seen[key], m
+        seen[key] = m
+    return None
+
+
 def goal_fits(goal: dict, mids: list[str], mats: dict) -> bool:
     """Malzeme koşulu: en az min_materials malzeme (pair_ok hedefte tek bir pair da olur); needs_tags
-    etiketlerinden her biri en az bir malzemede bulunur."""
+    etiketlerinden her biri en az bir malzemede bulunur. v5.3: needs_same_label hedefte (eşleştirme) bir pair
+    ya da aynı adlı iki malzeme; container gereken hedefte kap ötekinden kesin büyük olmalı."""
     has_pair = any("pair" in _tags(mats, m) for m in mids)
+    if goal.get("needs_same_label") and not (has_pair or same_label_pair(mids, mats)):
+        return False
     if len(mids) < goal.get("min_materials", 1) and not (goal.get("pair_ok") and has_pair):
         return False
-    return all(any(t in _tags(mats, m) for m in mids) for t in goal.get("needs_tags", []))
+    for t in goal.get("needs_tags", []):
+        if t == "container":
+            if container_pair(mids, mats) is None:
+                return False
+        elif not any(t in _tags(mats, m) for m in mids):
+            return False
+    return True
 
 
 def eligible_goals(cat: Catalog, ctx: GenContext) -> list[dict]:
@@ -134,12 +171,44 @@ def mask_teacher_notes(rows: list[dict], child_names: list[str], now, parent_nam
     return out
 
 
+def goal_approach(cat: Catalog, ctx: GenContext, goal_id: str) -> str:
+    """v5.3: yaklaşımı sunucu seçer (dönüşümlü).
+    Dışlananlar: exclude_method_id'deki yaklaşım; hedef verbal ise model; bu hedefte son sonucu not_done olan
+    yaklaşım (başka seçenek kaldıkça). Kalanlardan öğrencinin son 10 planında en az kullanılan; eşitlikte en uzun
+    süredir kullanılmayan; o da eşitse verbal, model, choice, imitation, play sırası."""
+    cands = [a for a in APPROACHES if a != ctx.exclude_approach]
+    if ctx.goal_states[goal_id]["support_level"] == "verbal":
+        cands = [a for a in cands if a != "model"]
+    last_outcome: dict[str, str] = {}
+    for h in ctx.history:  # yeniden eskiye: yaklaşımın bu hedefteki son sonucu
+        ap = cat.approach_of(h.method_id) if h.goal_id == goal_id else None
+        if ap and ap not in last_outcome:
+            last_outcome[ap] = h.outcome
+    kept = [a for a in cands if last_outcome.get(a) != "not_done"]
+    cands = kept or cands
+    recent = ctx.recent_plan_approaches[:10]
+    never = len(recent) + 1
+
+    def key(a: str):
+        uses = recent.count(a)
+        age = recent.index(a) if a in recent else never  # büyük = daha uzun süredir kullanılmıyor
+        return (uses, -age, APPROACHES.index(a))
+
+    return min(cands, key=key)
+
+
+def goal_approaches(cat: Catalog, ctx: GenContext, goals: list[dict]) -> dict[str, str]:
+    return {g["id"]: goal_approach(cat, ctx, g["id"]) for g in goals}
+
+
 def build_input(cat: Catalog, ctx: GenContext, goals: list[dict]) -> dict:
     recent = recent_by_goal(cat, ctx.history)
+    approaches = goal_approaches(cat, ctx, goals)
     return {
         "eligible_goals": [
             {
                 "id": g["id"],
+                "approach": approaches[g["id"]],
                 "title": g["title"],
                 "description": g.get("description", ""),
                 "support_level": ctx.goal_states[g["id"]]["support_level"],
@@ -160,15 +229,12 @@ def build_input(cat: Catalog, ctx: GenContext, goals: list[dict]) -> dict:
                 "phrase_acc": ctx.mats[m]["phrase_acc"],
                 "tags": list(ctx.mats[m].get("tags", [])),
                 "color": ctx.mats[m].get("color"),
+                "size": ctx.mats[m].get("size"),
             }
             for m in ctx.mids
         ],
         "exclude_approach": ctx.exclude_approach,
     }
-
-
-def allowed_approaches(ctx: GenContext) -> list[str]:
-    return [a for a in APPROACHES if a != ctx.exclude_approach]
 
 
 def gen_schema(cat: Catalog, ctx: GenContext, goals: list[dict]) -> dict:
@@ -180,7 +246,8 @@ def gen_schema(cat: Catalog, ctx: GenContext, goals: list[dict]) -> dict:
         "properties": {
             "goal_id": {"type": "string", "enum": [g["id"] for g in goals]},
             "based_on_note": {"type": "boolean"},
-            "approach": {"type": "string", "enum": allowed_approaches(ctx)},
+            "approach": {"type": "string", "enum": [a for a in APPROACHES
+                                                    if a in set(goal_approaches(cat, ctx, goals).values())]},
             "title": {"type": "string", "maxLength": 50},
             "steps": {"type": "array", "minItems": 1, "maxItems": 3,
                       "items": {"type": "string", "minLength": 10, "maxLength": 160}},
@@ -287,6 +354,9 @@ def validate_generated(cat: Catalog, raw: dict, ctx: GenContext, goals: list[dic
     allowed = {ctx.mats[m].get("color") for m in ctx.mids} - {None}
     if colors_in(stripped) - allowed:
         raise GenReject("color_mismatch")
+    # v5.3: yaklaşımı sunucu belirler; Spark seçtiği hedefin yaklaşımını kullanmalı
+    if out.approach != goal_approach(cat, ctx, out.goal_id):
+        raise GenReject("approach_mismatch")
     return out
 
 
@@ -369,12 +439,16 @@ def _template_slots(tpl: dict, mids: list[str], mats: dict) -> dict[str, str] | 
         if pair is None:
             return None
         slots["m1"] = pair
-    if "container" in tags:
-        c = next((m for m in mids if "container" in _tags(mats, m)), None)
-        o = next((m for m in mids if m != c), None)
-        if c is None or o is None:
+    if tpl.get("needs_same_label"):  # v5.3: yalnız aynı adlı iki malzemeyle
+        same = same_label_pair(mids, mats)
+        if same is None:
             return None
-        slots["c"], slots["o"] = c, o
+        slots["m1"], slots["m2"] = same
+    if "container" in tags:  # v5.3: {o_acc} kaptan küçük malzeme
+        cp = container_pair(mids, mats)
+        if cp is None:
+            return None
+        slots["c"], slots["o"] = cp
     if tpl.get("needs_two_colors"):
         c1, c2 = mats[slots["m1"]].get("color"), mats[slots["m2"]].get("color")
         if slots["m1"] == slots["m2"] or not c1 or not c2 or c1 == c2:

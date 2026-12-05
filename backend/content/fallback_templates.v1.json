@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir. Yalnız canlı modda, Spark etkinliği denetimden geçemezse kullanılır. Yer tutucular: {m1}, {m1_acc}, {m2}, {m2_acc}, {c_acc}, {o_acc}, {c2_color}.",
+ "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir. Yalnız canlı modda, Spark etkinliği denetimden geçemezse kullanılır. Yer tutucular: {m1}, {m1_acc}, {m2}, {m2_acc}, {c_acc}, {o_acc}, {c2_color}. needs_same_label (v5.3): yalnız adı aynı iki malzemeyle. container kalıplarında {o_acc} kaptan küçük malzemedir.",
  "templates": [
   {
    "id": "tpl_give",
@@ -56,7 +56,8 @@
     "{m1_acc} ve {m2_acc} masaya yan yana koyun.",
     "{m1_acc} işaret edip \"Bunun aynısı hangisi?\" diye sorun.",
     "Doğru olanı gösterirse birlikte alkışlayın."
-   ]
+   ],
+   "needs_same_label": true
   },
   {
    "id": "tpl_imitate_tap",

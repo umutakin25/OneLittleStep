@@ -127,7 +127,7 @@ def test_rule5_order_catalog_first_then_model_order_and_tags():
     ])
     assert r.candidate_ids == ["m_book", "m_cup_pair", "d_t1", "d_t2", "d_t3"]
     assert r.dynamic["d_t1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru", "tags": ["graspable"],
-                                  "color": None}
+                                  "color": None, "size": "medium"}
     assert r.dynamic["d_t2"]["tags"] == ["graspable", "pair"]
     assert r.dynamic["d_t3"]["tags"] == ["graspable", "container"]
 
@@ -174,9 +174,9 @@ def test_mock_open_prefix():
     r = analyze_photo_mock(CAT, "open_table.jpg")
     assert r.status == "ready" and r.candidate_ids == ["d_mock_1", "d_mock_2"]
     assert r.dynamic["d_mock_1"] == {"label": "Oyuncak dinozor", "phrase": "dinozor", "phrase_acc": "dinozoru",
-                                     "tags": ["graspable"], "color": None}
+                                     "tags": ["graspable"], "color": None, "size": "medium"}
     assert r.dynamic["d_mock_2"] == {"label": "Tahta kaşık", "phrase": "kaşık", "phrase_acc": "kaşığı",
-                                     "tags": ["graspable"], "color": None}
+                                     "tags": ["graspable"], "color": None, "size": "medium"}
     assert r.excluded == [{"id": "size_small", "label": "Kalem"}]
 
 

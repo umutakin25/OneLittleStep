@@ -229,19 +229,19 @@ async def create_analysis(request: Request, sess: Session = Depends(require_pare
             with tx(conn):
                 conn.execute(
                     "INSERT INTO analyses (id, session_id, parent_id, student_id, status, reason_code, candidate_ids, "
-                    "excluded_ids, dynamic_materials, candidate_colors, variant, source, created_at, expires_at) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "excluded_ids, dynamic_materials, candidate_colors, candidate_sizes, variant, source, created_at, "
+                    "expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (aid, sess.id, sess.parent_id, sess.student_id, result.status, result.reason_code,
                      json.dumps(result.candidate_ids), json.dumps(result.excluded, ensure_ascii=False),
                      json.dumps(result.dynamic, ensure_ascii=False), json.dumps(result.colors, ensure_ascii=False),
-                     "gen" if result.gen else None, settings.app_mode, iso(now), iso(now + ANALYSIS_TTL)),
+                     json.dumps(result.sizes), "gen" if result.gen else None, settings.app_mode, iso(now), iso(now + ANALYSIS_TTL)),
                 )
         finally:
             conn.close()
 
     await run_in_threadpool(_store)
     ready = result.status == "ready"
-    mats = cat.lookup(result.dynamic, result.colors)
+    mats = cat.lookup(result.dynamic, result.colors, result.sizes)
     return {
         "analysis_id": aid if ready else None,
         "status": result.status,
@@ -341,6 +341,15 @@ def _teacher_notes(conn, student_id: str) -> list[dict]:
     )
 
 
+def _recent_plan_approaches(conn, cat: Catalog, student_id: str) -> list[str]:
+    """Öğrencinin son 10 planının yaklaşımları, yeniden eskiye (v5.3 dönüşümlü yaklaşım seçimi)."""
+    rows = conn.execute(
+        "SELECT method_id, approach FROM plans WHERE student_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 10",
+        (student_id,),
+    ).fetchall()
+    return [a for a in ((r["approach"] or cat.approach_of(r["method_id"])) for r in rows) if a]
+
+
 def _no_eligible() -> ApiError:
     return ApiError(409, "NO_ELIGIBLE_METHOD", "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin.")
 
@@ -366,7 +375,8 @@ def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_
         if parse_iso(an["expires_at"]) <= utcnow():
             raise ApiError(409, "STALE_ANALYSIS", "Fotoğraf analizinin süresi doldu. Lütfen yeni fotoğraf çekin.")
         allowed = set(json.loads(an["candidate_ids"]))
-        mats = cat.lookup(json.loads(an["dynamic_materials"] or "{}"), json.loads(an["candidate_colors"] or "{}"))
+        mats = cat.lookup(json.loads(an["dynamic_materials"] or "{}"), json.loads(an["candidate_colors"] or "{}"),
+                          json.loads(an["candidate_sizes"] or "{}"))
         variant = an["variant"]
     else:
         # Elle seçim yolu yalnız katalogdur; dinamik (d_) ID burada 422 olur.
@@ -487,6 +497,7 @@ def _live_row(request, conn, cat: Catalog, sess, answers, mids, mats, states, we
         profile_codes=prof.coded_profile(answers), age_band=(answers or {}).get(prof.AGE_QUESTION),
         teacher_notes=_teacher_notes(conn, sess.student_id), exclude_approach=exclude_approach,
         exclude_method_id=exclude_method_id, only_goal=only_goal,
+        recent_plan_approaches=_recent_plan_approaches(conn, cat, sess.student_id),
     )
     goals = gen.eligible_goals(cat, ctx)
     if not goals:

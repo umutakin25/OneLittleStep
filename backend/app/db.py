@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS analyses (
   excluded_ids TEXT NOT NULL,
   dynamic_materials TEXT NOT NULL DEFAULT '{}',
   candidate_colors TEXT NOT NULL DEFAULT '{}',
+  candidate_sizes TEXT NOT NULL DEFAULT '{}',
   variant TEXT,
   source TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -237,6 +238,7 @@ MIGRATIONS = [
     ("teachers", "center_id", "TEXT REFERENCES centers(id)"),  # v4
     ("analyses", "candidate_colors", "TEXT NOT NULL DEFAULT '{}'"),  # v5.1
     ("analyses", "variant", "TEXT"),  # v5 mock gen_
+    ("analyses", "candidate_sizes", "TEXT NOT NULL DEFAULT '{}'"),  # v5.3
     ("plans", "title", "TEXT"),  # v5
     ("plans", "approach", "TEXT"),  # v5
     ("plans", "based_on_note", "INTEGER NOT NULL DEFAULT 0"),  # v5.1
