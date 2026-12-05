@@ -2,6 +2,63 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 3 · Entegrasyon v3.1 (yarı açık tanıma): `verify/integration-3` (2026-12-05)
+
+### Ortam ve commit'ler
+
+| Öğe | Değer |
+|---|---|
+| Entegrasyon dalı | `verify/integration-3` @ `bd5c6bb` |
+| Taban | `origin/main` @ `e0318d9a19f9101a0bb38818664f10ca9aa002d3` (frontend v3.1 PR #8 birleşik) |
+| Backend | `origin/feat/backend` @ `126df2d092834cf2072b0e013afa0d1b0c1c1882` (v3.1: `ef6de12`, `9e44eed`, `126df2d`; henüz main'de **değil**, entegrasyonda birleştirildi) |
+| Frontend | main içinde `099bace` (v3.1 dinamik malzemeler, `open_`) |
+| QA | `qa/e2e` @ `b9a97cd` (v3.1 testleri) |
+| İşletim sistemi / araçlar | macOS (Darwin 25.6, arm64), Python 3.12.16, Node v26.14.0, Playwright Chromium headless shell 159 |
+| Mod | Frontend üretim derlemesi, backend **APP_MODE=mock**, geçici SQLite, tek origin |
+
+### Komutlar (macOS/zsh)
+
+```
+git fetch origin
+git switch -c verify/integration-3 origin/main
+git merge --no-ff origin/feat/backend
+git merge --no-ff qa/e2e
+cd frontend && npm ci && npm run build && npm test
+cd ../backend && .venv/bin/python -m pytest -q
+cd ../qa && .venv/bin/python -m pytest -q
+```
+
+| Adım | Sonuç |
+|---|---|
+| Birleştirme | çakışmasız |
+| `npm run build` | geçti: 351 kB JS |
+| `npm test` (frontend vitest) | 35 geçti |
+| `pytest` (backend birim) | 157 geçti |
+| `pytest -q` (qa: api + e2e) | **171 geçti, 4 kaldı, 1 xfail** (176 = önceki 166 + 10 yeni v3.1 testi) |
+
+Kalan 4 test Koşu 3a'daki **Q-1** (oracle büyük harf kuralı) ile aynı; uygulama hatası değil. xfail S-1 ile aynı.
+
+### Yarı açık tanıma (v3.1) kontrolleri
+
+| Kontrol | Test | Mod | Durum |
+|---|---|---|---|
+| `open_`: adaylar `d_mock_1` "Oyuncak dinozor", `d_mock_2` "Tahta kaşık"; ID'ler `d_` ile başlıyor, katalogla çakışmıyor; `excluded` = `[{size_small, "Kalem"}]` | `api/test_80_open_recognition.py::test_open_prefix_dynamic_candidates_and_excluded` | mock | geçti |
+| Açık tanıma örneği: `g_instruction` / `meth_instr_give`, adımlar birebir ("Masaya bir dinozor koyun…", "…"dinozoru ver"…"); "Başka yöntem dene" → `meth_instr_show`, adımlarda ham ID yok | `test_open_example_plan_and_alternative` | mock | geçti |
+| Dinamik ID elle seçim yolunda (`analysis_id: null`, 3 kombinasyon) → 422 | `test_dynamic_id_on_manual_path_422` | mock | geçti |
+| Dinamik ID başka analizle (aynı oturum, `safe_`) → 409/422 | `test_dynamic_id_with_other_analysis_rejected` | mock | geçti |
+| Dinamik ID başka oturumun analiziyle → 404/409/422 | `test_dynamic_id_with_other_sessions_analysis_rejected` | mock | geçti |
+| Süresi dolmuş analiz (SQLite'ta `expires_at` geçmişe çekildi) → 409 `STALE_ANALYSIS` | `test_stale_analysis_with_dynamic_id_409` | mock | geçti |
+| `GET /materials` yalnız katalog (24 nesne), `d_` yok | `test_manual_list_is_catalog_only` | mock | geçti |
+| Arayüz: çiplerde "Oyuncak dinozor"/"Tahta kaşık", "Kalem" uyarısı; plan kartında "dinozor"/"dinozoru ver"; "Kaydedildi" özeti; boş çip, `d_mock`, `undefined` yok; konsol/sayfa hatası yok; istekte `material_ids: [d_mock_1, d_mock_2]` | `e2e/test_ui.py::test_open_recognition_dynamic_names` | mock | geçti |
+| Sunucu kurallarının birim testleri backend PR'ında | `backend/tests/test_vision.py`: kural 1 reject (nesnede/fotoğrafta, model güveni geçersiz), kural 2 small/unsure → excluded, kural 3 ad doğrulaması (rakam/link/komut, 30 karakter), kural 4 graspable=false, kural 5 sıra ve 8 sınırı, kural 6 UNKNOWN_OBJECT, `phrase_acc` yedeği, `open_` | — | var, geçti |
+| `{phrase} nesnesini` yedeği | mock'ta üretilemiyor; backend birim testinde (`test_acc_fallback_used_in_steps`) | — | birim testte geçti |
+| Canlı prova: kalabalık masa fotoğrafı | — | live | **bekliyor** (fotoğraf ve ekip anahtarı gerekli) |
+
+### Notlar
+
+- Backend v3.1 commit'leri `feat/backend` dalında; main'e PR ile birleşmesi bekleniyor. Frontend v3.1 main'de.
+- Yeni fixture: `qa/fixtures/photos/open_table.jpg` (`tools/make_photos.py`'ye `open` sahnesi eklendi; diğer görseller yeniden üretilmedi).
+
 ## Koşu 3a · Ön doğrulama (v3, F-1/F-2): `verify/integration-2` (2026-12-05)
 
 ### Ortam ve commit'ler
