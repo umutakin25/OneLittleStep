@@ -1,6 +1,6 @@
 {
   "catalog_version": "2026-12-05.demo",
-  "note": "Demo örneği. Ekipçe seçilmiş, yutulamayacak büyüklükte, kırılmaz ev nesneleri. Glimmer'a giden sınırlı nesne sözlüğü budur. 'label' arayüzde, 'phrase' (yalın) ve 'phrase_acc' (belirtme hâli) adım şablonlarında kullanılır.",
+  "note": "Demo örneği. Ekipçe seçilmiş, yutulamayacak büyüklükte, kırılmaz ev nesneleri. Glimmer'a giden sınırlı nesne sözlüğü budur. 'label' arayüzde, 'phrase' (yalın) ve 'phrase_acc' (belirtme hâli) adım şablonlarında kullanılır. size (v5.3): small < medium < large; yalnız 'kaptan küçük' kuralında (içine koyma) karşılaştırma için.",
   "materials": [
     {
       "id": "m_cloth",
@@ -9,6 +9,7 @@
         "graspable",
         "soft"
       ],
+      "size": "medium",
       "phrase": "bez",
       "phrase_acc": "bezi"
     },
@@ -18,6 +19,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "medium",
       "phrase": "defter",
       "phrase_acc": "defteri"
     },
@@ -27,6 +29,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "medium",
       "phrase": "kitap",
       "phrase_acc": "kitabı"
     },
@@ -37,6 +40,7 @@
         "graspable",
         "container"
       ],
+      "size": "medium",
       "phrase": "kase",
       "phrase_acc": "kaseyi"
     },
@@ -47,6 +51,7 @@
         "graspable",
         "pair"
       ],
+      "size": "small",
       "phrase": "bardak",
       "phrase_acc": "bardağı"
     },
@@ -56,6 +61,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "small",
       "phrase": "bardak",
       "phrase_acc": "bardağı",
       "aliases": [
@@ -75,6 +81,7 @@
         "pair",
         "soft"
       ],
+      "size": "small",
       "phrase": "çorap",
       "phrase_acc": "çorabı"
     },
@@ -84,6 +91,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "small",
       "phrase": "kaşık",
       "phrase_acc": "kaşığı"
     },
@@ -94,6 +102,7 @@
         "graspable",
         "soft"
       ],
+      "size": "large",
       "phrase": "top",
       "phrase_acc": "topu"
     },
@@ -103,6 +112,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "large",
       "phrase": "şişe",
       "phrase_acc": "şişeyi"
     },
@@ -112,6 +122,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "medium",
       "phrase": "tabak",
       "phrase_acc": "tabağı"
     },
@@ -121,6 +132,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "large",
       "phrase": "kutu",
       "phrase_acc": "kutuyu"
     },
@@ -130,6 +142,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "medium",
       "phrase": "kap",
       "phrase_acc": "kabı"
     },
@@ -139,6 +152,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "medium",
       "phrase": "kâğıt",
       "phrase_acc": "kâğıdı"
     },
@@ -149,6 +163,7 @@
         "graspable",
         "soft"
       ],
+      "size": "large",
       "phrase": "yastık",
       "phrase_acc": "yastığı"
     },
@@ -159,6 +174,7 @@
         "graspable",
         "soft"
       ],
+      "size": "medium",
       "phrase": "oyuncak",
       "phrase_acc": "oyuncağı"
     },
@@ -168,6 +184,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "large",
       "phrase": "araba",
       "phrase_acc": "arabayı"
     },
@@ -177,6 +194,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "large",
       "phrase": "blok",
       "phrase_acc": "bloğu"
     },
@@ -187,6 +205,7 @@
         "graspable",
         "soft"
       ],
+      "size": "medium",
       "phrase": "şapka",
       "phrase_acc": "şapkayı"
     },
@@ -196,6 +215,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "small",
       "phrase": "elma",
       "phrase_acc": "elmayı"
     },
@@ -205,6 +225,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "small",
       "phrase": "portakal",
       "phrase_acc": "portakalı"
     },
@@ -214,6 +235,7 @@
       "tags": [
         "graspable"
       ],
+      "size": "small",
       "phrase": "muz",
       "phrase_acc": "muzu"
     },
@@ -224,6 +246,7 @@
         "graspable",
         "pair"
       ],
+      "size": "medium",
       "phrase": "ayakkabı",
       "phrase_acc": "ayakkabıyı"
     },
@@ -234,6 +257,7 @@
         "graspable",
         "pair"
       ],
+      "size": "medium",
       "phrase": "terlik",
       "phrase_acc": "terliği"
     },
@@ -245,6 +269,7 @@
         "pair",
         "soft"
       ],
+      "size": "small",
       "phrase": "eldiven",
       "phrase_acc": "eldiveni"
     },
@@ -255,6 +280,7 @@
         "graspable",
         "soft"
       ],
+      "size": "small",
       "phrase": "peçete",
       "phrase_acc": "peçeteyi",
       "aliases": [

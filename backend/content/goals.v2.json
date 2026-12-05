@@ -1,6 +1,6 @@
 {
  "version": 2,
- "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir. min_materials: gereken en az malzeme; needs_tags: malzemelerden en az birinde bulunması gereken etiketler; pair_ok: tek bir 'pair' etiketli malzeme min_materials: 2 koşulunu da sağlar.",
+ "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir. min_materials: gereken en az malzeme; needs_tags: malzemelerden en az birinde bulunması gereken etiketler; pair_ok: tek bir 'pair' etiketli malzeme min_materials: 2 koşulunu da sağlar. needs_same_label (v5.3): bir pair ya da adı (Türkçe küçük harf) aynı iki malzeme. needs_tags container (v5.3): kap ötekinden kesin büyük olmalı (boyut kuralı).",
  "goals": [
   {
    "id": "g_instruction",
@@ -18,7 +18,8 @@
    "question_id": "q_matching",
    "min_materials": 2,
    "needs_tags": [],
-   "pair_ok": true
+   "pair_ok": true,
+   "needs_same_label": true
   },
   {
    "id": "g_imitation",
