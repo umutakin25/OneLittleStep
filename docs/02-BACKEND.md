@@ -87,7 +87,7 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
   git fetch origin
   git merge origin/main
   ```
-- Ekip Windows ve PowerShell kullanıyor. Komutları PowerShell'de çalışacak biçimde yaz. Örneğin `&&` yerine ayrı satırlar kullan, ortam değişkenlerini `$env:AD="değer"` ile ver.
+- Frontend ve backend Windows/PowerShell, tester macOS/zsh kullanıyor. Kendi makinende kendi kabuğunun komutlarını kullan. README'lere yazdığın komutlarda, farklıysa iki sürümü de ver: PowerShell (`$env:AD="değer"`, `.\.venv\Scripts\Activate.ps1`) ve macOS (`export AD=değer`, `source .venv/bin/activate`).
 - Uzak adres veya izin yoksa yerel çalışmayı sürdür ve push engelini raporla. Var olmayan bir repo adresi uydurma.
 - Tester, iki PR'ın commit'lerini `main`'den türetilen `verify/integration` dalında birleştirip `qa/` içeriğini de ekler. Aynı adlı dalı zorla güncellemek yerine gerekiyorsa `verify/integration-2` gibi yeni bir doğrulama dalı açar. PR'ları koordinatör birleştirir, birleşik son sürümde smoke testi tekrar koşulur.
 - API anahtarı, `.env`, SQLite dosyası, gerçek çocuk verisi veya gerçek fotoğraf commit etme.

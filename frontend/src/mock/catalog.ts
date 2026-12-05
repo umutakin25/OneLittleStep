@@ -67,5 +67,28 @@ export const CONSENT_TEXT = onboardingJson.consent_text as string;
 
 export const materialById = (id: string) => MATERIALS.find((m) => m.id === id);
 export const hazardById = (id: string) => HAZARDS.find((h) => h.id === id);
+
+/** Katalogda olmayan, fotoğraftan tanınan nesne (sözleşme v3.1). ID'si `d_` ile başlar. */
+export interface DynamicObject {
+  name: string;
+  phrase: string;
+  phrase_acc: string;
+  graspable: boolean;
+  kind: 'none' | 'pair' | 'container';
+}
+
+/** Belirtme hâli şüpheliyse adımlarda "{phrase} nesnesini" kullanılır. */
+export function safePhraseAcc(phrase: string, acc: string): string {
+  const suspicious =
+    !acc || acc.slice(0, 2).toLocaleLowerCase('tr') !== phrase.slice(0, 2).toLocaleLowerCase('tr') || acc.length > phrase.length + 4;
+  return suspicious ? `${phrase} nesnesini` : acc;
+}
+
+export function dynamicMaterial(id: string, o: DynamicObject): CatalogMaterial {
+  const tags: string[] = [];
+  if (o.graspable) tags.push('graspable');
+  if (o.kind !== 'none') tags.push(o.kind);
+  return { id, label: o.name, tags, phrase: o.phrase, phrase_acc: safePhraseAcc(o.phrase, o.phrase_acc) };
+}
 export const goalById = (id: string) => GOALS.find((g) => g.id === id);
 export const methodById = (id: string) => METHODS.find((m) => m.id === id);
