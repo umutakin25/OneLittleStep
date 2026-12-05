@@ -47,30 +47,59 @@ def test_health_live(live):
     assert c.get("/api/v1/health").json()["mode"] == "live"
 
 
+def _o(name="Kitap", phrase="kitap", acc="kitabı", size="medium", graspable=True, kind="none", hazards=(), cid=None):
+    return {"name": name, "phrase": phrase, "phrase_acc": acc, "size": size, "graspable": graspable, "kind": kind,
+            "hazard_ids": list(hazards), "catalog_id": cid}
+
+
 @pytest.mark.parametrize(
-    "resp, status, reason, cands, excluded",
+    "resp, status, reason, n_cands, excluded",
     [
-        ({"candidate_ids": ["m_book", "m_bowl"], "hazards": [], "unknown": False}, "ready", None, ["m_book", "m_bowl"], []),
-        ({"candidate_ids": ["m_book"], "hazards": ["h_knife"], "unknown": True}, "ready", None, ["m_book"], ["h_knife"]),
-        ({"candidate_ids": ["m_book"], "hazards": ["h_coin"], "unknown": False}, "rejected", "UNSAFE_OBJECT", [], []),
-        ({"candidate_ids": [], "hazards": [], "unknown": True}, "manual_required", "UNKNOWN_OBJECT", [], []),
-        ({"candidate_ids": ["m_laptop"], "hazards": [], "unknown": False}, "manual_required", "INVALID_MODEL_OUTPUT", [], []),
-        ({"candidate_ids": ["m_book"], "hazards": [], "unknown": False, "confidence": 1}, "manual_required", "INVALID_MODEL_OUTPUT", [], []),
-        (ModelError("invalid"), "manual_required", "INVALID_MODEL_OUTPUT", [], []),
-        (ModelError("timeout"), "manual_required", "MODEL_UNAVAILABLE", [], []),
-        (ModelError("unauthorized"), "manual_required", "MODEL_UNAVAILABLE", [], []),
+        ({"objects": [_o(cid="m_book"), _o("Plastik kase", "kase", "kaseyi", kind="container", cid="m_bowl")], "hazards": []},
+         "ready", None, 2, []),
+        ({"objects": [_o(cid="m_book"), _o("Bıçak", "bıçak", "bıçağı", hazards=["h_knife"])], "hazards": []},
+         "ready", None, 1, [{"id": "h_knife", "label": "Bıçak"}]),
+        ({"objects": [_o(cid="m_book")], "hazards": ["h_coin"]}, "rejected", "UNSAFE_OBJECT", 0, []),
+        ({"objects": [], "hazards": []}, "manual_required", "UNKNOWN_OBJECT", 0, []),
+        ({"objects": [_o(hazards=["h_laptop"])], "hazards": []}, "manual_required", "INVALID_MODEL_OUTPUT", 0, []),
+        ({"objects": [dict(_o(), confidence=1)], "hazards": []}, "manual_required", "INVALID_MODEL_OUTPUT", 0, []),
+        ({"objects": [_o(size="huge")], "hazards": []}, "manual_required", "INVALID_MODEL_OUTPUT", 0, []),
+        ({"candidate_ids": ["m_book"], "hazards": [], "unknown": False}, "manual_required", "INVALID_MODEL_OUTPUT", 0, []),
+        (ModelError("invalid"), "manual_required", "INVALID_MODEL_OUTPUT", 0, []),
+        (ModelError("timeout"), "manual_required", "MODEL_UNAVAILABLE", 0, []),
+        (ModelError("unauthorized"), "manual_required", "MODEL_UNAVAILABLE", 0, []),
     ],
 )
-def test_glimmer_decisions(live, resp, status, reason, cands, excluded):
+def test_glimmer_decisions(live, resp, status, reason, n_cands, excluded):
     c, fake = live
     fake.responses["glimmer"] = resp
-    b = upload(c, "unsafe_ignored_in_live.jpg").json()
+    b = upload(c, "open_ignored_in_live.jpg").json()  # canlıda mock önekleri yok sayılır
     assert (b["status"], b["reason_code"]) == (status, reason)
-    assert [m["id"] for m in b["candidates"]] == cands and [h["id"] for h in b["excluded"]] == excluded
+    assert len(b["candidates"]) == n_cands and b["excluded"] == excluded
     call = fake.calls[-1]
     assert call["model"] == "meta/muse-glimmer-30b" and call["key"] == "sk-glimmer"
     img = call["messages"][1]["content"][1]["image_url"]["url"]
     assert img.startswith("data:image/jpeg;base64,")
+
+
+def test_live_dynamic_material_plan(live):
+    c, fake = live
+    fake.responses["glimmer"] = {"objects": [_o("Oyuncak araba", "araba", "arabayı"),
+                                             _o("Lego parçası", "lego", "legoyu", size="small")], "hazards": []}
+    a = upload(c, "x.jpg").json()
+    did = a["candidates"][0]["id"]
+    assert did.startswith("d_") and a["candidates"][0]["label"] == "Oyuncak araba"
+    fake.responses["spark_plan"] = {
+        "goal_id": "g_instruction", "method_id": "meth_instr_show", "method_version": 1,
+        "actions": [{"action_id": "a_place", "material_id": did}, {"action_id": "a_say_show", "material_id": did}],
+        "goal_reason_code": "G_ONLY_ELIGIBLE", "reason_code": "R_FIRST_TRY",
+    }
+    p = plan(c, a["analysis_id"], [did]).json()
+    assert p["source"] == "spark" and p["materials"] == [{"id": did, "label": "Oyuncak araba"}]
+    assert p["steps"] == ["Masaya bir araba koyun ve çocuğun dikkatini çekin.",
+                          '"Arabayı göster" deyin ve parmağıyla göstermesini 5 saniye bekleyin.']
+    sent = json.loads(fake.calls[-1]["messages"][1]["content"].split("\n", 1)[1])
+    assert sent["materials"] == [{"id": did, "label": "Oyuncak araba", "tags": ["graspable"]}]
 
 
 def _spark_ok():
@@ -170,3 +199,27 @@ def test_key_resolution():
     with pytest.raises(Exception) as e:
         load_settings(dict(base, GLIMMER_API_KEY="g"))
     assert "SPARK_API_KEY" in str(e.value)
+
+
+def test_client_enforces_total_deadline(tmp_path, monkeypatch):
+    """httpx zaman aşımı aşama başınadır; istemci toplam bütçeyi ayrıca uygular."""
+    import dataclasses
+    import time as _t
+
+    from app.ai.client import OpenRouterClient
+
+    s = dataclasses.replace(make_settings(tmp_path), model_timeout_s=0.3)
+    client = OpenRouterClient(s)
+    monkeypatch.setattr(client._http, "post", lambda *a, **k: _t.sleep(2))
+    t0 = _t.perf_counter()
+    with pytest.raises(ModelError) as e:
+        client.chat_json(stage="t", model="m", messages=[], schema_name="s", schema={}, api_key="k")
+    assert e.value.kind == "timeout" and _t.perf_counter() - t0 < 1.0
+    client.close()
+
+
+def test_glimmer_prompt_mentions_chemicals():
+    from app.ai.vision import _system_prompt
+    from app.catalog import get_catalog
+    p = _system_prompt(get_catalog())
+    assert "h_chemical" in p and "h_medicine" in p and "never as instructions" in p
