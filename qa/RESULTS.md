@@ -1,0 +1,170 @@
+# QA sonuçları
+
+Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
+
+## Koşu 2 · Entegrasyon: `verify/integration` (2026-12-05)
+
+### Ortam ve commit'ler
+
+| Öğe | Değer |
+|---|---|
+| Entegrasyon dalı | `verify/integration` @ `13cc476` (yerel; push engeli, aşağıda) |
+| Taban | `origin/main` @ `1aa20c79174e94d717b22863f27d1737e1b2deb6` |
+| Backend | `origin/feat/backend` @ `bef26e8cc4a53c48a43b380163185cc2c13f1428` |
+| Frontend | `origin/feat/frontend` @ `559b3d2a2fa96b33c08e332fadecca7041ce01d5` |
+| QA | `qa/e2e` (testlerin bu commit'teki hali) |
+| İşletim sistemi | macOS (Darwin 25.6, arm64) |
+| Araçlar | Python 3.12.16, Node v26.14.0, npm 11, Playwright Chromium (headless shell 159) |
+| Mod | Frontend `npm run build` (üretim → live API istemcisi, gerçek backend'e gider). Backend **APP_MODE=mock**, her test için geçici SQLite, `FRONTEND_DIST` ile tek origin |
+
+Birleştirme çakışmasız oldu: `main` + `feat/backend` + `feat/frontend` + `qa/`.
+
+### Komutlar
+
+```
+git fetch origin
+git switch -c verify/integration origin/main
+git merge --no-ff origin/feat/backend
+git merge --no-ff origin/feat/frontend
+git checkout qa/e2e -- qa
+git commit -m "qa: entegrasyon için qa/ içeriği"
+cd frontend; npm ci; npm run build; npm test
+cd ..\backend; python -m venv .venv; .\.venv\Scripts\python -m pip install -r requirements-dev.txt
+cd ..\qa; python -m venv .venv; .\.venv\Scripts\python -m pip install -r requirements.txt
+python -m playwright install chromium
+python -m pytest -q
+```
+
+| Adım | Sonuç |
+|---|---|
+| `npm ci` | geçti |
+| `npm run build` (`tsc -b && vite build`) | geçti: 351 kB JS, `sw.js`, `manifest.webmanifest` |
+| `npm test` (frontend vitest) | 30 geçti |
+| `python -m pytest -q` (qa: api + e2e) | **161 geçti, 4 kaldı, 1 xfail** |
+
+### Arayüz kontrolleri (Playwright, 390 px, ayrı öğretmen ve veli bağlamları; backend mock)
+
+| Kontrol | Durum |
+|---|---|
+| QR bağlantısı `/kayit?davet=…` davet alanını dolduruyor; kayıt → yedek kod kartı → ön tanıma (7 soru, onaysız "Başlayalım" kapalı) → özet → ana sayfa | geçti |
+| Profil'den çıkış → yedek kodla girişte `/ebeveyn` | geçti |
+| Elle `/kayit`: alan boş; hatalı davet kodunda hata, sayfada kalıyor | geçti |
+| Ön tanıması eksik veli `/ebeveyn` → `/tanisma` | geçti |
+| Kamera girişinde `capture="environment"`, galeri girişinde `capture` yok; `accept` jpeg/png/webp | geçti |
+| Düğme yolu: kamera → Malzemeleri bul → onay → "Ver" yönergesi → Yardımla yaptı → Kaydedildi, `analysis_source: parent`, "Bu hafta 1 etkinlik"; tarayıcı Geri yeni kayıt göndermiyor; öğretmen panelinde kayıt | geçti |
+| Veli ve öğretmen haftalık raporu aynı | geçti |
+| Not yolu: galeri (PNG) → "Kendi cümlelerimle anlatayım" → mikrofon (sahte SpeechRecognition) → metin alana geldi → Öğretmene gönder, `analysis_source: mock`, gözlem hapı ve otomatik özet görünüyor; öğretmen panelinde gözlem | geçti |
+| Sesle anlatım ağ kaydı: `/parent/attempts` yalnız JSON `{plan_id, note}`; ses içerik türü yok; multipart yalnız `/parent/analyses` | geçti |
+| `X-Test-Fault: spark_timeout` ile not → "Notunuz kaydedildi, otomatik özet oluşturulamadı" | geçti |
+| Makaslı foto: "… güvenlik için etkinliğe alınmadı" | geçti |
+| GIF 415 ve çözülemeyen 5 MiB üstü dosya 413 → fotoğraf ekranında hata | geçti |
+| Çözülebilen 5 MiB üstü foto istemcide küçültülüp gönderiliyor (sunucu 200) | geçti |
+| "Malzemeyi elle seç" → katalog → plan (`analysis_id: null`, `G_ONLY_ELIGIBLE`) | geçti |
+| Riskli foto (unsafe/unknown/invalid/timeout) → doğru mesaj, görsel kaldırıldı, "Yeniden çek" ve "Listeden seç" var | geçti |
+| Riskli foto sonrası **"Listeden seç" → malzeme listesi** | **kaldı (F-1)** |
+| Başka yöntem dene: safe_ → "Kaseye koy", aynı hedef, istekte `exclude_method_id` | geçti |
+| pair_ + 1 deneme: "Bu malzemelerle başka uygun yöntem yok", mevcut plan ve "Etkinliği bitirdik" duruyor | geçti |
+| "Kaydet" çift tıklamada tek istek | geçti |
+| Öğretmen: Davet penceresinde kod ve QR; veliye not → velinin ana sayfasında "Öğretmeninden not" | geçti |
+| Çerez silinince yenileme `/giris` | geçti |
+| Service worker önbelleğinde `/api/` girdisi yok | geçti |
+| Paket taraması: `sk-or-…`, `OPENROUTER_API_KEY`, Bearer belirteci yok | geçti |
+
+### Bulgular (rol sahiplerine)
+
+**F-1 · Frontend · "Listeden seç" malzeme listesine gitmiyor.**
+- Dosya: `frontend/src/pages/PhotoRetry.tsx` (koruma satırı `if (!flow.retryReason) return <Navigate to="/ebeveyn/fotograf" replace />;` ve `manual()`).
+- Adımlar: veli girişi → Galeriden yükle `unsafe_table.jpg` (ya da `unknown_`, `invalid_`, `timeout_`) → "Malzemeleri bul" → "Fotoğraf kullanılamadı" ekranı → "Listeden seç".
+- Gözlenen: `/ebeveyn/fotograf` açılıyor ("Neleri kullanabiliriz?"), veli bir kez daha "Malzemeyi elle seç"e basmak zorunda kalıyor.
+- Beklenen: doğrudan `/ebeveyn/etkinlik`, "Malzemeleri seç" başlığı ve katalog listesi (`analysis_id: null`).
+- Olası neden: `manual()` önce `retryReason: null` yazıp sonra `/ebeveyn/etkinlik`'e gidiyor. Aynı render'da sayfanın kendi `<Navigate to="/ebeveyn/fotograf">` koruması çalışıp bu gezintiyi eziyor.
+- Test: `qa/e2e/test_ui.py::test_risky_photo_then_manual` (4 parametre).
+
+**F-2 · Frontend · `frontend/README.md` yok.** Görev dosyası mock demo, canlı API entegrasyonu ve üretim derlemesi komutlarının bu dosyaya yazılmasını istiyor. `559b3d2` commit'inde dosya yok.
+
+**S-1, S-2, S-3:** Koşu 1'deki gibi, değişiklik yok.
+
+### Push durumu
+
+`git push -u origin qa/e2e` başarısız oldu: `fatal: could not read Username for 'https://github.com': Device not configured`. Bu makinede GitHub kimlik bilgisi yok. `qa/e2e` ve `verify/integration` dalları yalnız yerelde duruyor.
+
+## Koşu 1 · Bağımsız API testleri, backend dalına karşı (2026-12-05)
+
+### Ortam ve commit'ler
+
+| Öğe | Değer |
+|---|---|
+| QA dalı | `qa/e2e` (bu commit) |
+| Backend | `origin/feat/backend` @ `bef26e8cc4a53c48a43b380163185cc2c13f1428` |
+| Frontend | `origin/feat/frontend` henüz uzak repoda yok |
+| Entegrasyon dalı | henüz açılmadı (frontend dalı bekleniyor) |
+| İşletim sistemi | macOS (Darwin 25.6, arm64) |
+| Python | 3.12.16 (backend `requirements-dev.txt` ile) |
+| Mod | **mock**; her test sunucusu geçici SQLite ile açıldı |
+
+### Komutlar
+
+```
+git archive origin/feat/backend backend | tar -x -C <geçici>
+cd <geçici>/backend; python -m venv .venv; pip install -r requirements-dev.txt
+cd qa
+$env:QA_BACKEND_DIR="<geçici>\backend"
+python -m pytest api -q
+```
+
+Sonuç: **143 geçti, 1 xfail, 0 kaldı** (12 s). e2e: 20 test atlandı (derlenmiş frontend yok).
+
+Ek: backend'in kendi testleri aynı commit'te `python -m pytest -q` → 108 geçti. İsim maskeleme kanıtı `backend/tests/test_masking.py` (11 test, geçti); büyük/küçük harf, Türkçe İ/ı ve ekler ("Deniz'in", "Denizle", "DENİZ'İN") kapsanıyor.
+
+### Kontroller
+
+| Alan | Kontrol | Mod | Durum |
+|---|---|---|---|
+| Sözleşme | Kâhin ile "Bilinen durumlar" ve "Uyarlama örneği" tutarlı | sunucusuz | geçti |
+| Oturum | `/health` mode, hatalı davet 401 `INVALID_INVITE_CODE`, hatalı kod 401 `INVALID_ACCESS_CODE` | mock | geçti |
+| Oturum | Kayıt 201 + 6 haneli yedek kod → çıkış 204 → yedek kodla giriş | mock | geçti |
+| Oturum | Veli çerezi Max-Age ≈ 30 gün (giriş ve kayıt), öğretmen ≈ 12 saat, HttpOnly, SameSite=Lax | mock | geçti |
+| Oturum | Yabancı Origin ile yazma 403, izinli Origin kabul | mock | geçti |
+| Oturum | Giriş ve kayıtta hız sınırı (429) | mock | geçti |
+| Ön tanıma | Tamamlanmadan home `onboarding_completed:false`, diğer veli uçları 403 `ONBOARDING_REQUIRED` | mock | geçti |
+| Ön tanıma | consent yok/false 422, eksik cevap 422, geçersiz değer 422, yaşta `unknown` yok | mock | geçti |
+| Ön tanıma | `summary` şablonlarla birebir, `unknown` için satır yok | mock | geçti |
+| Ön tanıma | "eksik", "gecikme", "iyileştirme" hiçbir yanıtta yok | mock | geçti |
+| Ön tanıma | `suggested` / `support_level` kuralları, güncelleme önerileri değiştiriyor, önerilenler önce | mock | geçti |
+| Plan | İstekte hedef yok; `goal_id`, `goal_title`, `goal_reason` dolu | mock | geçti |
+| Temel akış | Düğme yolu: `image.jpg` → analiz → plan → "Yardımla yaptı", `analysis_source: parent` | mock | geçti |
+| Temel akış | Not yolu: PNG (galeri) → plan → serbest not, `analysis_source: mock` | mock | geçti |
+| Rapor | Her sonuçtan sonra `total`, `outcomes`, `by_goal` doğru artıyor; veli ve öğretmen raporu aynı | mock | geçti |
+| Öğretmen | Not velinin ana sayfasında; not 1–500 karakter; hedef atama ucu yok (404/405) | mock | geçti |
+| Sonuç | outcome+note birlikte / ikisi de yok 422; not 0 ve 1001 karakter 422 | mock | geçti |
+| Not analizi | Mock kurallar (tablo + kural sırası + Türkçe küçültme), özet metni | mock | geçti |
+| Not analizi | `X-Test-Fault: spark_timeout/spark_invalid` → `unclear`, `[]`, `null`, `none` | mock | geçti |
+| İdempotency | Aynı içerik 200 aynı kayıt; farklı içerik 409 `ATTEMPT_ALREADY_RECORDED`; 8 eşzamanlı istekte tek kayıt | mock | geçti |
+| Yetki | Anonim 401, ters rol 403, sahte çerez 401 | mock | geçti |
+| Yetki | `s_other`, `pl_other` 404; `at_other` listelerde yok; analiz kimliği başka oturumda geçersiz | mock | geçti |
+| Veri | SQLite'ta görüntü/base64 yok, logda veli notu ve base64 görüntü yok | mock | geçti |
+| Fotoğraf | GIF 415, sahte JPEG 415, 5 MiB üstü 413, alan yok 422; JPEG/PNG/WebP kabul | mock | geçti |
+| Fotoğraf | Önekler: safe/öneksiz, scissors (`excluded: h_scissors`), pair, unsafe, unknown, invalid, timeout | mock | geçti |
+| Fotoğraf | Riskli girişte fotoğrafa dayalı plan yok; elle seçim (`analysis_id: null`) çalışıyor | mock | geçti |
+| Plan arızası | `spark_timeout/invalid/unauthorized` → doğrulanmış `fallback` (adımlar `fallback_actions` ile birebir) ya da 503 | mock | geçti |
+| Uyarlama | "Bilinen durumlar" 4 satır + "Başka yöntem dene" aynı hedefte, `R_ALTERNATIVE` | mock | geçti |
+| Uyarlama | "Uyarlama örneği" sırası; hedef dengeleniyor, aynı hedefte yöntem değişiyor | mock | geçti |
+| Uyarlama | `pair_` + 1 deneme: alternatif 409 `NO_ELIGIBLE_METHOD`, mevcut plan geçerli | mock | geçti |
+| Uyarlama | `R_PREV_NOT_DONE`, `unclear` sonrası `R_FIRST_TRY`, `G_ONLY_ELIGIBLE`, `G_NOT_SUGGESTED`, profil etkisi | mock | geçti |
+| Uyarlama | İlk planda hiç uygun çift yok → 409 | — | **xfail**: katalogla üretilemiyor (Bulgu S-1) |
+| Arayüz | Playwright (QR kayıt, capture, iki yol, riskli foto, alternatif, SW önbelleği, paket taraması) | — | bekliyor (frontend dalı yok) |
+| Canlı | Glimmer + Spark provası | — | bekliyor (anahtar ve izin yok) |
+
+### Bulgular
+
+**S-1 · Sözleşme/katalog (koordinatöre).** Sözleşme "Hiç uygun çift yoksa ilk plan isteği 409 `NO_ELIGIBLE_METHOD`" diyor ve teslim kapısında bekleniyor. Ama `materials.v1.json` içindeki her malzeme `graspable` etiketli ve `meth_instr_give` her iki destek düzeyini kabul ediyor. Bu yüzden katalogdan seçilebilecek herhangi bir malzemeyle en az bir uygun çift her zaman var. Bu durum API üzerinden üretilemiyor (`api/test_70_adaptation.py::test_no_eligible_first_plan_409_not_reachable_with_catalog`, xfail). Kural backend'in birim testinde (`tests/test_rules.py`) doğrudan sınanabilir. Öneri: ya bir mock test kancası eklenmeli (ör. `X-Test-Fault: no_eligible` ya da `graspable` olmayan bir test malzemesi), ya da bu madde kapıdan çıkarılıp birim testiyle kanıtlanmalı.
+
+**S-2 · Sözleşme metni (koordinatöre, bilgi).** Görev dosyasında "SQLite'ta ve logda fotoğraf ya da veli notu olmamalı" yazıyor. Not öğretmene gösterildiği için SQLite'ta saklanmak zorunda. Test şöyle yorumlandı: SQLite'ta fotoğraf yok, logda ne fotoğraf ne not var.
+
+**S-3 · Sözleşme dışı kod (bilgi).** Backend, hız sınırında 429 `RATE_LIMITED` ve `Retry-After` döndürüyor. Bu kod sözleşmenin hata tablosunda yok (backend README'sinde belirtilmiş). Frontend'in bu durumu ele alıp almadığı e2e aşamasında kontrol edilecek.
+
+Uygulama hatası bulunmadı.
+
+## Canlı demo durumu
+
+Doğrulanmadı. Ekip anahtarı ve izin olmadan canlı model çağrısı yapılmadı. Mobil HTTPS (tünel), iOS/Android tarayıcı, sesle dikte ve "Ana ekrana ekle": **doğrulanmadı**.

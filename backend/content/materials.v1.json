@@ -1,5 +1,5 @@
 {
-  "catalog_version": "2026-12-04.demo",
+  "catalog_version": "2026-12-05.demo",
   "note": "Demo örneği. Ekipçe seçilmiş, yutulamayacak büyüklükte, kırılmaz ev nesneleri. Glimmer'a giden sınırlı nesne sözlüğü budur. 'label' arayüzde, 'phrase' (yalın) ve 'phrase_acc' (belirtme hâli) adım şablonlarında kullanılır.",
   "materials": [
     {
@@ -79,6 +79,157 @@
       ],
       "phrase": "top",
       "phrase_acc": "topu"
+    },
+    {
+      "id": "m_plastic_bottle",
+      "label": "Büyük plastik şişe",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "şişe",
+      "phrase_acc": "şişeyi"
+    },
+    {
+      "id": "m_plate",
+      "label": "Plastik tabak",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "tabak",
+      "phrase_acc": "tabağı"
+    },
+    {
+      "id": "m_box",
+      "label": "Karton kutu",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "kutu",
+      "phrase_acc": "kutuyu"
+    },
+    {
+      "id": "m_food_box",
+      "label": "Plastik saklama kabı",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "kap",
+      "phrase_acc": "kabı"
+    },
+    {
+      "id": "m_paper",
+      "label": "Kâğıt",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "kâğıt",
+      "phrase_acc": "kâğıdı"
+    },
+    {
+      "id": "m_pillow",
+      "label": "Yastık",
+      "tags": [
+        "graspable",
+        "soft"
+      ],
+      "phrase": "yastık",
+      "phrase_acc": "yastığı"
+    },
+    {
+      "id": "m_plush",
+      "label": "Peluş oyuncak",
+      "tags": [
+        "graspable",
+        "soft"
+      ],
+      "phrase": "oyuncak",
+      "phrase_acc": "oyuncağı"
+    },
+    {
+      "id": "m_toy_car",
+      "label": "Büyük oyuncak araba",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "araba",
+      "phrase_acc": "arabayı"
+    },
+    {
+      "id": "m_blocks",
+      "label": "Büyük yapı blokları",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "blok",
+      "phrase_acc": "bloğu"
+    },
+    {
+      "id": "m_hat",
+      "label": "Şapka",
+      "tags": [
+        "graspable",
+        "soft"
+      ],
+      "phrase": "şapka",
+      "phrase_acc": "şapkayı"
+    },
+    {
+      "id": "m_apple",
+      "label": "Elma",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "elma",
+      "phrase_acc": "elmayı"
+    },
+    {
+      "id": "m_orange",
+      "label": "Portakal",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "portakal",
+      "phrase_acc": "portakalı"
+    },
+    {
+      "id": "m_banana",
+      "label": "Muz",
+      "tags": [
+        "graspable"
+      ],
+      "phrase": "muz",
+      "phrase_acc": "muzu"
+    },
+    {
+      "id": "m_shoe_pair",
+      "label": "Ayakkabı çifti",
+      "tags": [
+        "graspable",
+        "pair"
+      ],
+      "phrase": "ayakkabı",
+      "phrase_acc": "ayakkabıyı"
+    },
+    {
+      "id": "m_slipper_pair",
+      "label": "Terlik çifti",
+      "tags": [
+        "graspable",
+        "pair"
+      ],
+      "phrase": "terlik",
+      "phrase_acc": "terliği"
+    },
+    {
+      "id": "m_glove_pair",
+      "label": "Eldiven çifti",
+      "tags": [
+        "graspable",
+        "pair",
+        "soft"
+      ],
+      "phrase": "eldiven",
+      "phrase_acc": "eldiveni"
     }
   ]
 }

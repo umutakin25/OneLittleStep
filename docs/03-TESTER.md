@@ -87,14 +87,16 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
   git fetch origin
   git merge origin/main
   ```
-- Ekip Windows ve PowerShell kullanıyor. Komutları PowerShell'de çalışacak biçimde yaz. Örneğin `&&` yerine ayrı satırlar kullan, ortam değişkenlerini `$env:AD="değer"` ile ver.
+- Frontend ve backend Windows/PowerShell, tester macOS/zsh kullanıyor. Kendi makinende kendi kabuğunun komutlarını kullan. README'lere yazdığın komutlarda, farklıysa iki sürümü de ver: PowerShell (`$env:AD="değer"`, `.\.venv\Scripts\Activate.ps1`) ve macOS (`export AD=değer`, `source .venv/bin/activate`).
 - Uzak adres veya izin yoksa yerel çalışmayı sürdür ve push engelini raporla. Var olmayan bir repo adresi uydurma.
 - Tester, iki PR'ın commit'lerini `main`'den türetilen `verify/integration` dalında birleştirip `qa/` içeriğini de ekler. Aynı adlı dalı zorla güncellemek yerine gerekiyorsa `verify/integration-2` gibi yeni bir doğrulama dalı açar. PR'ları koordinatör birleştirir, birleşik son sürümde smoke testi tekrar koşulur.
 - API anahtarı, `.env`, SQLite dosyası, gerçek çocuk verisi veya gerçek fotoğraf commit etme.
 - Mock sonucunu canlı sonuç gibi raporlama. Her raporda hangi kontrolün `mock`, hangisinin `live` koşulduğunu yaz.
 - Sözleşmede bir değişiklik gerekiyorsa kendin yapma. Kullanıcıya söyle, kullanıcı koordinatöre iletir. Üç dosya birlikte güncellenmeden breaking bir değişiklik yapılmaz. Görev dosyan güncellenirse kullanıcı oturumu yeniden başlatır.
 
-### Ortak API sözleşmesi v3
+### Ortak API sözleşmesi v3.1
+
+**v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
@@ -192,11 +194,41 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 - `analysis_id` opaktır, oturuma bağlıdır ve 15 dakika geçerlidir.
 - `status` değerleri: `ready`, `manual_required` veya `rejected`.
 - `reason_code` değerleri: null, `UNSAFE_OBJECT`, `UNKNOWN_OBJECT`, `INVALID_MODEL_OUTPUT` veya `MODEL_UNAVAILABLE`.
-- **Tehlike grupları** (`hazards.v1.json` içindeki `group` alanı):
-  - `reject`: yutulabilir nesneler (pil, düğme, boncuk, bozuk para, mıknatıs, küçük parça). Fotoğrafta biri varsa yanıt `rejected` ve `UNSAFE_OBJECT` olur.
-  - `exclude`: keskin, sıcak, cam, ilaç, kimyasal, kablo. Bunlar etkinliğe alınmaz ve `excluded` listesinde döner, analiz `ready` kalabilir. İstemci "… güvenlik için etkinliğe alınmadı" uyarısını gösterir.
-- `candidates` yalnız `ready` durumunda dolu gelir. Diğer durumlarda `analysis_id` null, `candidates` boştur.
-- Reddedilen fotoğraf kaldırılır. Elle seçim yeni ve ayrı bir giriş olarak yapılır.
+
+**Yarı açık tanıma.** Glimmer fotoğraftaki en fazla 8 nesneyi kendi adıyla bildirir. Her nesne için şu sabit alanları doldurur:
+
+| Alan | Değerler |
+|---|---|
+| `name` | Nesnenin Türkçe adı, ilk harfi büyük ("Oyuncak dinozor") |
+| `phrase` | Cümle içinde yalın hâli ("dinozor") |
+| `phrase_acc` | Belirtme hâli ("dinozoru") |
+| `size` | `large` (yaklaşık 20 cm üstü), `medium` (5–20 cm), `small` (ağza sığabilir) veya `unsure` |
+| `graspable` | `true` veya `false`. Çocuk elle tutup verebilir mi? |
+| `kind` | `none`, `pair` (iki aynı nesne) veya `container` (kap) |
+| `hazard_ids` | `hazards.v1.json` içinden ID listesi, boş olabilir |
+| `catalog_id` | Nesne katalogdaki bir malzemeyse onun ID'si, değilse null |
+
+Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` listesi döner.
+
+**Sunucu kuralları** sırayla uygulanır. Model açıklaması ya da güven ifadesi bu kuralları değiştiremez.
+
+1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs, küçük parça) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
+2. `group: exclude` tehlikesi olan, `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
+   - `id`: tehlike ID'si, ya da `size_small` / `size_unsure`.
+   - `label`: nesnenin adı. Ad yoksa tehlike etiketi kullanılır.
+3. Ad doğrulaması: `name`, `phrase` ve `phrase_acc` en fazla 30 karakter olmalı ve yalnız harf (Türkçe dahil), boşluk ve kesme işaretinden oluşmalı. Rakam, link ya da komut gibi görünen bir ad varsa o nesne sessizce atılır. Fotoğraftaki yazılar talimat sayılmaz.
+4. `graspable: false` olan nesneler sessizce atılır, tehlikeli değillerse `excluded` listesine de girmez.
+5. Kalan nesneler aday olur, en fazla 8 tane. Sıra şöyledir: önce katalog eşleşmesi olanlar katalog sırasıyla, sonra diğerleri modelin verdiği sırayla.
+   - `catalog_id` katalogda varsa katalogdaki girdi kullanılır: ID, etiket, `phrase` ve etiketler.
+   - Katalogda yoksa sunucu bir **dinamik malzeme** oluşturur. ID'si `d_` ile başlar ve opaktır. Etiketi `name` olur. Etiketleri `graspable` ile `kind` alanından türetilir (`pair` → `pair`, `container` → `container`).
+6. Hiç aday kalmazsa yanıt `manual_required` ve `UNKNOWN_OBJECT` olur.
+
+**Ek kurallar:**
+- Dinamik ID'ler yalnız kendi analizinde geçerlidir. Analiz süresi dolmuşsa 409 `STALE_ANALYSIS` döner. Elle seçim yolunda (`analysis_id: null`) dinamik ID gönderilirse 422 döner.
+- Dinamik malzemenin `phrase_acc` değeri şüpheliyse sunucu adımlarda "{phrase} nesnesini" biçimini kullanır. Şüpheli sayılan durumlar: boş olması, `phrase` ile ilk iki harfinin uyuşmaması ya da `phrase`'den 4 karakterden fazla uzun olması.
+- Yöntemler nesnenin adına değil etiketlerine baktığı için dinamik malzemelerle de çalışır. `meth_instr_put_in` yöntemi yine yalnız katalogdaki plastik kaseyle çalışır.
+- `candidates` yalnız `ready` durumunda dolu gelir. Diğer durumlarda `analysis_id` null, `candidates` boştur. Reddedilen fotoğraf kaldırılır, elle seçim yeni ve ayrı bir giriş olarak yapılır.
+- Elle seçim listesi (`GET /materials`) yalnız katalogdur.
 
 #### Plan
 
@@ -260,6 +292,7 @@ Plan sırasında model ya da şema hatası olursa geçerli bir yedek plan varsa 
 | `unknown_` | `manual_required`, `UNKNOWN_OBJECT` |
 | `invalid_` | `manual_required`, `INVALID_MODEL_OUTPUT` |
 | `timeout_` | `manual_required`, `MODEL_UNAVAILABLE` |
+| `open_` | `ready`. Adaylar sırayla `d_mock_1` ("Oyuncak dinozor", `graspable`, `dinozor`/`dinozoru`) ve `d_mock_2` ("Tahta kaşık", `graspable`, `kaşık`/`kaşığı`). `excluded`: `{id: "size_small", label: "Kalem"}` |
 
 Önek yoksa sonuç `safe_` gibidir. Böylece kamerayla çekilen `image.jpg` gibi dosyalar demoda sorunsuz çalışır.
 
@@ -347,6 +380,8 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 | `safe_` | 1 deneme `g_instruction` | `g_matching` / `meth_match_distractor` | `meth_match_same` |
 | `pair_` | boş | `g_instruction` / `meth_instr_give` | `meth_instr_show` |
 | `pair_` | 1 deneme `g_instruction` | `g_matching` / `meth_match_same` | 409 `NO_ELIGIBLE_METHOD` |
+
+**Açık tanıma örneği** (mock, geçmiş boş): `open_` fotoğrafı ve iki aday ile plan istenir. Sonuç `g_instruction` / `meth_instr_give` olur. Adımlar şunlardır: "Masaya bir dinozor koyun ve çocuğun dikkatini çekin." ve "Elinizi uzatıp "dinozoru ver" deyin ve 5 saniye bekleyin." "Başka yöntem dene" sonucu `meth_instr_show` olur.
 
 **Uyarlama örneği:** `safe_` fotoğrafıyla art arda üç plan istenir ve her birine sonuç girilir. Planlar sırayla şöyle gelir:
 1. `g_instruction` / `meth_instr_give`
@@ -445,6 +480,19 @@ timeout_*.jpg
 - Belirsiz nesne, model zaman aşımı ve bozuk model çıktısı.
 - Riskli girişte fotoğrafa dayalı plan oluşmamalı. Fotoğraf kaldırıldıktan sonra elle seçim çalışmalı.
 - Plan isteğinde `X-Test-Fault: spark_unauthorized` ile yalnız doğrulanmış yedek plan ya da hata dönmeli.
+
+### Yarı açık tanıma (v3.1)
+
+- `open_` fotoğrafı:
+  - Adaylar `d_mock_1` ("Oyuncak dinozor") ve `d_mock_2` ("Tahta kaşık") olmalı. `excluded` içinde `size_small` / "Kalem" olmalı.
+  - Planın adımlarında "dinozor" ve "dinozoru" geçmeli. "Başka yöntem dene" sonucu `meth_instr_show` olmalı.
+- Dinamik ID ile hata durumları:
+  - `analysis_id: null` ile gönderilirse 422 dönmeli.
+  - Başka bir analizin ID'siyle gönderilirse 409 ya da 422 dönmeli.
+  - Süresi dolmuş analizle gönderilirse 409 `STALE_ANALYSIS` dönmeli.
+- Arayüz: dinamik adlar çiplerde, plan kartında ve "Kaydedildi" özetinde doğru görünmeli. Katalogda olmayan ID yüzünden boş çip ya da hata çıkmamalı.
+- Sunucu kurallarının birim testlerinin (ad doğrulaması, small/unsure, reject tehlikesi) backend PR'ında olduğunu doğrula.
+- **Canlı prova:** kalabalık bir masa fotoğrafı (kalem, kumanda, bardak, oyuncak) çek. Bulunan, elenen ve aday olan nesneleri ve süreyi `RESULTS.md`'ye **live** olarak yaz. Pilli ya da küçük nesnenin etkinliğe girmediğini kontrol et.
 
 ### Uyarlama
 
