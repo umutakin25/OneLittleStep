@@ -2,6 +2,18 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 7 · main @ `f2c5b40` (Taha PR #14 birleşik): `qa/e2e` (2026-12-05)
+
+`qa/e2e` dalına `origin/main` @ `f2c5b40` birleştirildi; frontend artık main'den derlendi (ayrı `QA_FRONTEND_DIST` yok).
+
+| Adım | Sonuç |
+|---|---|
+| `npm run build` / `npm test` | geçti / 51 geçti |
+| `pytest` (backend birim) | 187 geçti |
+| `pytest -q` (qa: api + e2e) | **180 geçti, 0 kaldı, 1 xfail (S-1)** |
+
+`test_wrong_recognition_switch_to_catalog` main üzerinde de geçiyor (Koşu 6'daki "main'de kalıyor" notu kapandı).
+
 ## Canlı prova 2 · L-1 tekrarı, aynı masa fotoğrafı, tünel (2026-12-05) · **live**
 
 Sunucu: Eyüphan'ın tüneli, `mode: live`, backend PR #13 (`eec28e9`, L-1/L-2) sonrası. Canlı prova 1 ile aynı fotoğraf (defter, kalem kutusu, kablosuz şarj adaptörü, kapalı plastik su bardağı).
