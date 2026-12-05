@@ -1,6 +1,6 @@
 # OneLittleStep · Backend
 
-FastAPI + SQLite + Pydantic. Ortak API sözleşmesi v3'ü (`/api/v1`) uygular. Model çağrıları tek bir OpenRouter istemcisinden geçer: Glimmer (fotoğraf), Spark (plan) ve Spark (not analizi) ayrı fonksiyonlardır.
+FastAPI + SQLite + Pydantic. Ortak API sözleşmesi v4'ü (`/api/v1`) uygular: e-postalı giriş, işletme/öğretmen/veli davetleri. Model çağrıları tek bir OpenRouter istemcisinden geçer: Glimmer (fotoğraf), Spark (plan) ve Spark (not analizi) ayrı fonksiyonlardır.
 
 Komutlar Windows PowerShell içindir. Hepsi `backend/` dizininde çalıştırılır.
 
@@ -22,8 +22,10 @@ Copy-Item .env.example .env
 
 Ayarlar `backend/.env` dosyasından ya da ortam değişkenlerinden okunur (ortam değişkeni önceliklidir). Bütün liste ve açıklamalar `.env.example` içinde.
 
-- `APP_MODE=mock`: dış ağ çağrısı yapılmaz, test kancaları (dosya adı önekleri, mock not analizi, `X-Test-Fault`) açıktır. Kod ayarları boşsa geliştirme varsayılanları kullanılır ve logda uyarı çıkar.
-- `APP_MODE=live`: `OPENROUTER_API_KEY`, `GLIMMER_MODEL`, `SPARK_MODEL`, `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` (`INVITE_CODE` ile aynı olamaz), `SESSION_SECRET`, `APP_ORIGIN` zorunludur. Biri eksikse sunucu başlamaz ve eksik ayarları adıyla yazar. Test kancaları yok sayılır.
+- `APP_MODE=mock`: dış ağ çağrısı yapılmaz (mail dahil), test kancaları (dosya adı önekleri, mock not analizi, `X-Test-Fault`, `GET /test/outbox`) açıktır. `SESSION_SECRET` ve `APP_ORIGIN` boşsa geliştirme varsayılanları kullanılır ve logda uyarı çıkar.
+- `APP_MODE=live`: `OPENROUTER_API_KEY`, `GLIMMER_MODEL`, `SPARK_MODEL`, `SESSION_SECRET`, `APP_ORIGIN` zorunludur. Biri eksikse sunucu başlamaz ve eksik ayarları adıyla yazar. Test kancaları yok sayılır.
+- `MAIL_MODE=console` (varsayılan) ya da `resend`. `resend` için `RESEND_API_KEY` ve `MAIL_FROM` zorunludur. `APP_PUBLIC_URL` davet bağlantılarının köküdür (boşsa `APP_ORIGIN` listesinin ilki). `DEMO_MODE=true` iken `POST /auth/demo` açıktır.
+- Eski `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` ayarları v4'te kullanılmaz (`.env`'de kalmaları zararsızdır).
 
 ## Sunucuyu başlatma
 
@@ -42,7 +44,7 @@ $env:OPENROUTER_API_KEY="sk-or-..."
 python -m uvicorn app.main:get_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-`--no-access-log` kullanın: uvicorn'un erişim logu sorgu dizesini (ör. `/kayit?davet=…`) yazar. Uygulamanın kendi logu yalnız istek kimliği, aşama, yol, durum, süre ve hata sınıfını içerir; fotoğraf, veli notu ve model gövdesi loglanmaz.
+`--no-access-log` kullanın: uvicorn'un erişim logu yolları (ör. `/davet/{token}` bağlantısı tarayıcıdan açıldığında) yazar. Uygulamanın kendi logu yalnız istek kimliği, aşama, yol, durum, süre ve hata sınıfını içerir; fotoğraf, veli notu ve model gövdesi loglanmaz.
 
 Geliştirmede Vite `/api` isteklerini `http://localhost:8000` adresine iletir.
 
@@ -56,7 +58,7 @@ $env:FRONTEND_DIST="..\frontend\dist"
 python -m uvicorn app.main:get_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-`/api` rotaları önce gelir. Diğer GET yolları `FRONTEND_DIST` içinde dosya varsa onu, yoksa `index.html` döner (`/kayit?davet=…` gibi SPA yolları dahil). Bilinmeyen `/api/...` yolları JSON 404 döner.
+`/api` rotaları önce gelir. Diğer GET yolları `FRONTEND_DIST` içinde dosya varsa onu, yoksa `index.html` döner (`/davet/{token}` gibi SPA yolları dahil). Bilinmeyen `/api/...` yolları JSON 404 döner.
 
 ## Tünel (Cloudflare Quick Tunnel)
 
@@ -79,9 +81,22 @@ Doğrulama kaydı (2026-12-05, **mock**): derlenmiş arayüz `FRONTEND_DIST` ile
 python -m app.cli reset-db
 ```
 
-Veritabanı dosyası silinir ve seed yeniden kurulur. Sunucu her başlangıçta şemayı ve seed'i idempotent olarak kurar; `INVITE_CODE`, `INVITE_CODE_2` ve `PARENT_CODE` değerleri ortamdan eşitlenir.
+Veritabanı dosyası silinir ve seed yeniden kurulur. Sunucu her başlangıçta şemayı, seed'i ve eski veritabanı taşımasını idempotent olarak kurar.
 
-Seed (kurgusal): öğretmen "Elif Hanım" (Demo Rehabilitasyon Merkezi), öğrenci `s_demo` ("Deniz"), ön tanıması tamamlanmış demo veli "Ayşe Hanım" (`PARENT_CODE`), örnek bir öğretmen notu. Test seed'i: `s_other`, `pl_other`, `at_other` hiçbir koddan erişilemeyen ayrı bir ilişkidedir.
+Seed (kurgusal, e-postalar `.test`): işletme `c_demo` "Demo Rehabilitasyon Merkezi", yöneticisi `yonetici@demo.test`; öğretmen "Elif Hanım" `elif@demo.test`; öğrenciler `s_demo` ("Deniz") ve `s_demo2` ("Ela", velisi yok); ön tanıması tamamlanmış veli "Ayşe Hanım" `ayse@demo.test`; örnek bir öğretmen notu. Test seed'i: ikinci işletme `c_other` (`diger-yonetici@demo.test`, öğretmen "Ece Hanım" `diger@demo.test`), `s_other`, `pl_other`, `at_other`.
+
+## Giriş ve davetler (v4)
+
+- Giriş: `POST /auth/request-code {email}` (her durumda 202) → maildeki 6 haneli kod → `POST /auth/verify-code {email, code}`. Kod 10 dakika, tek kullanımlık, en fazla 5 yanlış deneme; yeni kod eskisini geçersiz kılar. Mock'ta kod `GET /api/v1/test/outbox` içinde görünür.
+- İlk işletme ve yönetici arayüzden oluşturulmaz:
+
+```powershell
+python -m app.cli create-center --name "Merkez adı" --admin-email yonetici@ornek.com
+```
+
+  Komut yöneticiye davet maili atar ve bağlantıyı ekrana da yazar (7 gün, tek kullanımlık).
+- Yönetici öğretmeni (`POST /admin/invites`), öğretmen veliyi (`POST /teacher/students/{id}/invites`) davet eder. Mail gönderilemezse yanıt yine 201'dir ve `link` elden paylaşılabilir; log'a `mail_error` düşer.
+- Eski (v3) veritabanı açılınca: öğretmenlere işletme, öğretmen ve velilere kullanıcı kaydı, veli–öğrenci bağı oluşturulur; eski kodla açılmış oturumlar kapanır. Seed dışındaki taşınan hesapların e-postası yoktur; girebilmeleri için yeniden davet edilmeleri gerekir.
 
 ## Testler
 
@@ -92,6 +107,7 @@ python -m pytest -q
 - `tests/test_rules.py`: uygunluk, deterministik seçim, "Bilinen durumlar" ve "Uyarlama örneği", Spark plan doğrulaması.
 - `tests/test_masking.py`: not maskeleme (büyük/küçük harf, Türkçe İ/ı, ekler: "Deniz'in", "Denizle", "DENİZ'İN").
 - `tests/test_api.py`: mock modda bütün uç noktalar, hata gövdeleri, yetki, idempotency, eşzamanlı kayıt, fotoğraf doğrulama.
+- `tests/test_auth.py`: v4 kod akışı, hız sınırı, davetler, yetki zinciri, demo girişi, outbox, mail hataları, `create-center`, v3 → v4 taşıma.
 - `tests/test_vision.py`: v3.1 Glimmer kuralları (6 adım), ad doğrulaması, `phrase_acc` yedeği, `open_` mock öneki.
 - `tests/test_live_paths.py`: canlı mod mantığı sahte bir OpenRouter istemcisiyle (dış ağ yok).
 
@@ -109,8 +125,11 @@ Kurgusal bir görselle bir Glimmer çağrısı ve bir Spark metin çağrısı ya
 ```
 app/
   main.py        uygulama, Origin kontrolü, loglama, SPA sunumu
-  api.py         /api/v1 uç noktaları, oturum, kayıt
-  db.py          şema, seed, test seed'i
+  api.py         /api/v1 veli ve öğretmen uç noktaları (ön tanıma, analiz, plan, sonuç, panel)
+  auth.py        v4 giriş kodu, davetler, yönetici ve öğretmen yönetim uç noktaları
+  deps.py        oturum, rol kontrolü, hız sınırı
+  mail.py        mail arayüzü: console ve Resend
+  db.py          şema, taşıma, seed, test seed'i
   config.py      ayarlar
   catalog.py     content/*.json yükleyici, Türkçe büyük/küçük harf
   profile.py     ön tanıma doğrulama, özet, hedef türetme
@@ -138,4 +157,5 @@ content/         sürümlü demo katalog (uzman incelemesinden geçmemiştir)
 - Plan `materials` alanı adımlarda kullanılan malzemelerdir (fazla seçilen malzemeler yok sayılır).
 - Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır.
 - `excluded` etiketinde nesne adı yalnız ad doğrulamasından geçerse gösterilir; geçmezse tehlike etiketi ya da "Küçük nesne" / "Boyutu belirsiz nesne" yazılır.
-- Eski veritabanlarına yeni sütunlar başlangıçta otomatik eklenir (`app/db.py::migrate`).
+- Eski veritabanlarına yeni sütunlar ve v4 tabloları başlangıçta otomatik eklenir (`app/db.py::migrate`, `migrate_data`).
+- E-postası başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner; öğretmenin çıkardığı velinin adresi de hesabında kalır (yeniden davet v4 kapsamı dışında).

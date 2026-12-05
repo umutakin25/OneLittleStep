@@ -7,7 +7,7 @@ import pytest
 
 from app.ai.client import ModelError, parse_json_content
 from app.main import create_app
-from conftest import PARENT, _client, make_settings, plan, upload
+from conftest import _client, make_settings, plan, upload
 
 
 class FakeClient:
@@ -31,13 +31,14 @@ class FakeClient:
 def live(tmp_path):
     settings = make_settings(tmp_path, APP_MODE="live", GLIMMER_API_KEY="sk-glimmer",
                              SPARK_API_KEY="sk-spark",
-                             GLIMMER_MODEL="meta/muse-glimmer-30b", SPARK_MODEL="meta/muse-spark-1.3")
+                             GLIMMER_MODEL="meta/muse-glimmer-30b", SPARK_MODEL="meta/muse-spark-1.3",
+                             DEMO_MODE="true")  # canlıda outbox yok; giriş sahne yedeğiyle
     app = create_app(settings)
     c = _client(app)
     fake = FakeClient(settings)
     app.state.model_client.close()
     app.state.model_client = fake
-    assert c.post("/api/v1/session", json={"role": "parent", "access_code": PARENT}).status_code == 200
+    assert c.post("/api/v1/auth/demo", json={"account": "parent"}).status_code == 200
     yield c, fake
     c.__exit__(None, None, None)
 
@@ -190,8 +191,8 @@ def test_parse_json_content():
 
 def test_key_resolution():
     from app.config import load_settings
-    base = {"APP_MODE": "live", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s", "TEACHER_CODE": "1", "PARENT_CODE": "2",
-            "INVITE_CODE": "I", "INVITE_CODE_2": "I2", "SESSION_SECRET": "x", "APP_ORIGIN": "http://a"}
+    base = {"APP_MODE": "live", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s", "SESSION_SECRET": "x",
+            "APP_ORIGIN": "http://a"}
     s = load_settings(dict(base, OPENROUTER_API_KEY="shared"))
     assert (s.glimmer_api_key, s.spark_api_key) == ("shared", "shared")
     s = load_settings(dict(base, OPENROUTER_API_KEY="shared", SPARK_API_KEY="sp"))

@@ -2,6 +2,8 @@
 
     python -m app.cli reset-db       # veritabanını silip seed'i yeniden kurar
     python -m app.cli probe-models   # canlı hesapla birer Glimmer (görsel) ve Spark (metin) çağrısı, süre ölçer
+    python -m app.cli create-center --name "Merkez adı" --admin-email yonetici@ornek.com
+                                     # işletmeyi oluşturur, yöneticiye kind=admin davet maili atar
 """
 from __future__ import annotations
 
@@ -95,8 +97,50 @@ def probe_models() -> int:
     return rc
 
 
+def create_center(argv: list[str]) -> int:
+    """İlk yönetici arayüzden oluşturulmaz: işletme + yönetici daveti (kind=admin)."""
+    import argparse
+
+    from .auth import create_invite, send_invite_mail
+    from .db import connect, init_db, normalize_email, tx
+    from .mail import make_mailer
+    from .security import new_id
+    from .timeutil import now_iso
+
+    ap = argparse.ArgumentParser(prog="python -m app.cli create-center")
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--admin-email", required=True)
+    a = ap.parse_args(argv)
+    name = " ".join(a.name.split())
+    email = normalize_email(a.admin_email)
+    if not name or "@" not in email:
+        print("Geçerli bir işletme adı ve yönetici e-postası verin.", file=sys.stderr)
+        return 2
+    s = load_settings()
+    init_db(s)
+    conn = connect(s.sqlite_path)
+    mailer = make_mailer(s)
+    try:
+        cid = new_id("c")
+        with tx(conn):
+            conn.execute("INSERT INTO centers (id, name, created_at) VALUES (?,?,?)", (cid, name, now_iso()))
+            inv, link = create_invite(conn, s, kind="admin", center_id=cid, email=email)
+        send_invite_mail(mailer, conn, inv, link)
+    except Exception as e:
+        print(f"İşletme oluşturulamadı: {getattr(e, 'message', type(e).__name__)}", file=sys.stderr)
+        return 1
+    finally:
+        mailer.close()
+        conn.close()
+    print(f"İşletme oluşturuldu: {name} ({cid}). Yönetici daveti {email} adresine gönderildi.")
+    print(f"Davet bağlantısı (7 gün, tek kullanımlık): {link}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     cmds = {"reset-db": reset_db, "probe-models": probe_models}
+    if argv and argv[0] == "create-center":
+        return create_center(argv[1:])
     if len(argv) != 1 or argv[0] not in cmds:
         print(__doc__)
         return 2

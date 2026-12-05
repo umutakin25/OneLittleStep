@@ -11,37 +11,85 @@ from pathlib import Path
 from typing import Iterator
 
 from .config import Settings
-from .security import hmac_hash
+from .security import new_id
 from .timeutil import now_iso
 
+# v4: oturum sunucuda; çerezde yalnız rastgele oturum belirteci (DB'de hash'i).
+SESSIONS_DDL = """
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('admin','teacher','parent')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+"""
+
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS centers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS teachers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  center_name TEXT NOT NULL
+  center_name TEXT NOT NULL,
+  center_id TEXT REFERENCES centers(id)
 );
 CREATE TABLE IF NOT EXISTS students (
   id TEXT PRIMARY KEY,
   teacher_id TEXT NOT NULL REFERENCES teachers(id),
-  label TEXT NOT NULL,
-  invite_code TEXT UNIQUE
+  label TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS parents (
   id TEXT PRIMARY KEY,
   student_id TEXT NOT NULL REFERENCES students(id),
   name TEXT NOT NULL,
-  code_hash TEXT UNIQUE,
   created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS sessions (
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  center_id TEXT REFERENCES centers(id),
+  role TEXT NOT NULL CHECK (role IN ('admin','teacher','parent')),
+  email TEXT UNIQUE,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  last_login_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS parent_students (
+  parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES students(id),
+  created_at TEXT NOT NULL,
+  removed_at TEXT,
+  PRIMARY KEY (parent_id, student_id)
+);
+CREATE TABLE IF NOT EXISTS login_codes (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS invites (
   id TEXT PRIMARY KEY,
   token_hash TEXT NOT NULL UNIQUE,
-  role TEXT NOT NULL CHECK (role IN ('teacher','parent')),
-  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
-  parent_id TEXT REFERENCES parents(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('admin','teacher','parent')),
+  center_id TEXT NOT NULL REFERENCES centers(id),
+  student_id TEXT REFERENCES students(id),
+  email TEXT NOT NULL,
+  created_by TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','revoked')),
   created_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  accepted_at TEXT
 );
+""" + SESSIONS_DDL + """
 CREATE TABLE IF NOT EXISTS profiles (
   parent_id TEXT PRIMARY KEY REFERENCES parents(id) ON DELETE CASCADE,
   student_id TEXT NOT NULL REFERENCES students(id),
@@ -106,12 +154,22 @@ CREATE TABLE IF NOT EXISTS attempts (
 CREATE INDEX IF NOT EXISTS ix_attempts_student ON attempts(student_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_plans_student ON plans(student_id);
 CREATE INDEX IF NOT EXISTS ix_notes_student ON notes(student_id, created_at);
+CREATE INDEX IF NOT EXISTS ix_login_codes_email ON login_codes(email, created_at);
+CREATE INDEX IF NOT EXISTS ix_invites_email ON invites(email, status);
 """
 
-DEMO_TEACHER = ("t_demo", "Elif Hanım", "Demo Rehabilitasyon Merkezi")
+DEMO_CENTER = ("c_demo", "Demo Rehabilitasyon Merkezi")
+DEMO_ADMIN = ("u_admin_demo", "Merkez Yöneticisi", "yonetici@demo.test")
+DEMO_TEACHER = ("t_demo", "Elif Hanım", "elif@demo.test")
 DEMO_STUDENT = ("s_demo", "Deniz")
-DEMO_STUDENT_2 = ("s_demo2", "Ela")  # velisi ve denemesi yok; demoda QR ile canlı kayıt
-DEMO_PARENT = ("p_demo", "Ayşe Hanım")
+DEMO_STUDENT_2 = ("s_demo2", "Ela")  # velisi ve denemesi yok; demoda canlı veli daveti bununla
+DEMO_PARENT = ("p_demo", "Ayşe Hanım", "ayse@demo.test")
+# Test seed'i: ayrı işletme; demo hesaplarından erişilemez.
+OTHER_CENTER = ("c_other", "Diğer Merkez")
+OTHER_ADMIN = ("u_admin_other", "Diğer Yönetici", "diger-yonetici@demo.test")
+OTHER_TEACHER = ("t_other", "Ece Hanım", "diger@demo.test")
+# POST /auth/demo hesapları (yalnız DEMO_MODE=true)
+DEMO_ACCOUNTS = {"admin": DEMO_ADMIN[0], "teacher": DEMO_TEACHER[0], "parent": DEMO_PARENT[0]}
 DEMO_ANSWERS = {
     "q_age_band": "5_6",
     "q_communication": "single_words",
@@ -126,6 +184,11 @@ DEMO_NOTE = (
     "Merhaba Ayşe Hanım, evde yaptığınız kısa denemeleri haftalık raporda görebiliyorum. "
     "Günde birkaç dakika yeterli.",
 )
+
+
+def normalize_email(email: str) -> str:
+    """E-posta küçük harfe çevrilip boşlukları kırpılarak saklanır ve eşlenir."""
+    return email.strip().lower()
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -157,53 +220,74 @@ def init_db(settings: Settings) -> None:
         conn.executescript(SCHEMA)
         migrate(conn)
         seed(conn, settings)
+        migrate_data(conn)
     finally:
         conn.close()
 
 
-# v3.1: eski veritabanlarına eklenen sütunlar (tablo, sütun, tanım)
+# Eski veritabanlarına eklenen sütunlar (tablo, sütun, tanım)
 MIGRATIONS = [
-    ("analyses", "dynamic_materials", "TEXT NOT NULL DEFAULT '{}'"),
-    ("plans", "materials", "TEXT"),
+    ("analyses", "dynamic_materials", "TEXT NOT NULL DEFAULT '{}'"),  # v3.1
+    ("plans", "materials", "TEXT"),  # v3.1
+    ("teachers", "center_id", "TEXT REFERENCES centers(id)"),  # v4
 ]
 
 
+def _cols(conn: sqlite3.Connection, table: str) -> set[str]:
+    return {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
 def migrate(conn: sqlite3.Connection) -> None:
+    """Şema taşıma. Eski SQLite ile açılınca bozulmaz."""
     for table, column, ddl in MIGRATIONS:
-        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
-        if column not in cols:
+        if column not in _cols(conn, table):
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    # v4: eski (kodla giriş) oturum tablosu user_id içermez; eski oturumlar geçersizdir, tablo yeniden kurulur.
+    if "user_id" not in _cols(conn, "sessions"):
+        conn.execute("DROP TABLE sessions")
+        conn.executescript(SESSIONS_DDL)
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(user_id)")
+    # Eski students.invite_code ve parents.code_hash sütunları (UNIQUE) yerinde kalır ama kullanılmaz.
+
+
+def _upsert_user(conn, uid: str, center_id: str, role: str, name: str, email: str, now: str) -> None:
+    """Seed kullanıcısı: e-posta, ad ve işletme her başlangıçta eşitlenir; durum (pasif/aktif) korunur."""
+    conn.execute("UPDATE users SET email = NULL WHERE email = ? AND id != ?", (email, uid))
+    conn.execute(
+        "INSERT INTO users (id, center_id, role, email, name, status, created_at) VALUES (?,?,?,?,?,'active',?) "
+        "ON CONFLICT(id) DO UPDATE SET center_id = excluded.center_id, role = excluded.role, "
+        "email = excluded.email, name = excluded.name",
+        (uid, center_id, role, email, name, now),
+    )
 
 
 def seed(conn: sqlite3.Connection, settings: Settings) -> None:
-    """Idempotent seed. Ortamdan gelen kodları her başlangıçta eşitler."""
+    """Idempotent seed (kurgusal; e-postalar .test uzantılı, gerçek değil)."""
     now = now_iso()
-    s = settings.session_secret
     with tx(conn):
-        conn.execute("INSERT OR IGNORE INTO teachers VALUES (?,?,?)", DEMO_TEACHER)
+        for cid, cname in (DEMO_CENTER, OTHER_CENTER):
+            conn.execute("INSERT OR IGNORE INTO centers (id, name, created_at) VALUES (?,?,?)", (cid, cname, now))
+        conn.execute(
+            "INSERT OR IGNORE INTO teachers (id, name, center_name, center_id) VALUES (?,?,?,?)",
+            (DEMO_TEACHER[0], DEMO_TEACHER[1], DEMO_CENTER[1], DEMO_CENTER[0]),
+        )
+        conn.execute("UPDATE teachers SET name = ?, center_name = ?, center_id = ? WHERE id = ?",
+                     (DEMO_TEACHER[1], DEMO_CENTER[1], DEMO_CENTER[0], DEMO_TEACHER[0]))
         for sid, label in (DEMO_STUDENT, DEMO_STUDENT_2):
             conn.execute(
-                "INSERT OR IGNORE INTO students (id, teacher_id, label, invite_code) VALUES (?,?,?,NULL)",
-                (sid, DEMO_TEACHER[0], label),
+                "INSERT OR IGNORE INTO students (id, teacher_id, label) VALUES (?,?,?)", (sid, DEMO_TEACHER[0], label)
             )
-        # Önce boşalt: kodlar yer değiştirse de UNIQUE kısıtı çakışmaz.
         conn.execute(
-            "UPDATE students SET invite_code = NULL WHERE id IN (?,?)", (DEMO_STUDENT[0], DEMO_STUDENT_2[0])
-        )
-        conn.execute(
-            "UPDATE students SET invite_code = ? WHERE id = ?", (settings.invite_code, DEMO_STUDENT[0])
-        )
-        conn.execute(
-            "UPDATE students SET invite_code = ? WHERE id = ?", (settings.invite_code_2, DEMO_STUDENT_2[0])
-        )
-        conn.execute(
-            "INSERT OR IGNORE INTO parents (id, student_id, name, code_hash, created_at) VALUES (?,?,?,NULL,?)",
+            "INSERT OR IGNORE INTO parents (id, student_id, name, created_at) VALUES (?,?,?,?)",
             (DEMO_PARENT[0], DEMO_STUDENT[0], DEMO_PARENT[1], now),
         )
-        demo_hash = hmac_hash(s, "parent_code", settings.parent_code)
-        # Aynı hash'e sahip başka bir veli varsa demo kodu önceliklidir.
-        conn.execute("UPDATE parents SET code_hash = NULL WHERE code_hash = ? AND id != ?", (demo_hash, DEMO_PARENT[0]))
-        conn.execute("UPDATE parents SET code_hash = ? WHERE id = ?", (demo_hash, DEMO_PARENT[0]))
+        _upsert_user(conn, DEMO_ADMIN[0], DEMO_CENTER[0], "admin", DEMO_ADMIN[1], DEMO_ADMIN[2], now)
+        _upsert_user(conn, DEMO_TEACHER[0], DEMO_CENTER[0], "teacher", DEMO_TEACHER[1], DEMO_TEACHER[2], now)
+        _upsert_user(conn, DEMO_PARENT[0], DEMO_CENTER[0], "parent", DEMO_PARENT[1], DEMO_PARENT[2], now)
+        conn.execute(
+            "INSERT OR IGNORE INTO parent_students (parent_id, student_id, created_at) VALUES (?,?,?)",
+            (DEMO_PARENT[0], DEMO_STUDENT[0], now),
+        )
         conn.execute(
             "INSERT OR IGNORE INTO profiles (parent_id, student_id, answers, completed_at) VALUES (?,?,?,?)",
             (DEMO_PARENT[0], DEMO_STUDENT[0], json.dumps(DEMO_ANSWERS), now),
@@ -216,14 +300,22 @@ def seed(conn: sqlite3.Connection, settings: Settings) -> None:
 
 
 def _seed_other(conn: sqlite3.Connection, now: str) -> None:
-    """Test seed'i: hiçbir koddan erişilemeyen ayrı ilişki (davet kodu ve giriş kodu yok)."""
-    conn.execute("INSERT OR IGNORE INTO teachers VALUES ('t_other','Diğer Öğretmen','Diğer Merkez')")
+    """Test seed'i: ikinci işletme c_other. Demo hesaplarından erişilemez, panelde görünmez."""
     conn.execute(
-        "INSERT OR IGNORE INTO students (id, teacher_id, label, invite_code) VALUES ('s_other','t_other','Ece',NULL)"
+        "INSERT OR IGNORE INTO teachers (id, name, center_name, center_id) VALUES (?,?,?,?)",
+        (OTHER_TEACHER[0], OTHER_TEACHER[1], OTHER_CENTER[1], OTHER_CENTER[0]),
+    )
+    conn.execute("UPDATE teachers SET name = ?, center_name = ?, center_id = ? WHERE id = ?",
+                 (OTHER_TEACHER[1], OTHER_CENTER[1], OTHER_CENTER[0], OTHER_TEACHER[0]))
+    _upsert_user(conn, OTHER_ADMIN[0], OTHER_CENTER[0], "admin", OTHER_ADMIN[1], OTHER_ADMIN[2], now)
+    _upsert_user(conn, OTHER_TEACHER[0], OTHER_CENTER[0], "teacher", OTHER_TEACHER[1], OTHER_TEACHER[2], now)
+    conn.execute("INSERT OR IGNORE INTO students (id, teacher_id, label) VALUES ('s_other','t_other','Ece')")
+    conn.execute(
+        "INSERT OR IGNORE INTO parents (id, student_id, name, created_at) VALUES ('p_other','s_other','Diğer Veli',?)",
+        (now,),
     )
     conn.execute(
-        "INSERT OR IGNORE INTO parents (id, student_id, name, code_hash, created_at) "
-        "VALUES ('p_other','s_other','Diğer Veli',NULL,?)",
+        "INSERT OR IGNORE INTO parent_students (parent_id, student_id, created_at) VALUES ('p_other','s_other',?)",
         (now,),
     )
     conn.execute(
@@ -248,6 +340,36 @@ def _seed_other(conn: sqlite3.Connection, now: str) -> None:
         "('at_other','pl_other','p_other','s_other','g_instruction','meth_instr_give','button','assisted',NULL,'[]',NULL,'parent',?)",
         (now,),
     )
+
+
+def migrate_data(conn: sqlite3.Connection) -> None:
+    """v3 → v4 veri taşıma: işletmesi olmayan öğretmenler, kullanıcı kaydı olmayan öğretmen ve veliler,
+    veli–öğrenci bağı. Taşınan hesapların e-postası yoktur; giriş için yeniden davet gerekir."""
+    now = now_iso()
+    with tx(conn):
+        for t in conn.execute("SELECT id, name, center_name FROM teachers WHERE center_id IS NULL").fetchall():
+            c = conn.execute("SELECT id FROM centers WHERE name = ? ORDER BY created_at LIMIT 1",
+                             (t["center_name"],)).fetchone()
+            cid = c["id"] if c else new_id("c")
+            if c is None:
+                conn.execute("INSERT INTO centers (id, name, created_at) VALUES (?,?,?)", (cid, t["center_name"], now))
+            conn.execute("UPDATE teachers SET center_id = ? WHERE id = ?", (cid, t["id"]))
+        conn.execute(
+            "INSERT OR IGNORE INTO users (id, center_id, role, email, name, status, created_at) "
+            "SELECT t.id, t.center_id, 'teacher', NULL, t.name, 'active', ? FROM teachers t "
+            "WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = t.id)",
+            (now,),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO users (id, center_id, role, email, name, status, created_at) "
+            "SELECT p.id, t.center_id, 'parent', NULL, p.name, 'active', p.created_at FROM parents p "
+            "JOIN students s ON s.id = p.student_id JOIN teachers t ON t.id = s.teacher_id "
+            "WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.id)",
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO parent_students (parent_id, student_id, created_at) "
+            "SELECT p.id, p.student_id, p.created_at FROM parents p",
+        )
 
 
 def reset_db(settings: Settings) -> None:

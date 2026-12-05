@@ -23,10 +23,6 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_urlsafe(12)}"
 
 
-def new_access_code() -> str:
-    return f"{secrets.randbelow(1_000_000):06d}"
-
-
 def same(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
