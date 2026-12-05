@@ -96,7 +96,9 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 - Mock sonucunu canlı sonuç gibi raporlama. Her raporda hangi kontrolün `mock`, hangisinin `live` koşulduğunu yaz.
 - Sözleşmede bir değişiklik gerekiyorsa kendin yapma. Kullanıcıya söyle, kullanıcı koordinatöre iletir. Üç dosya birlikte güncellenmeden breaking bir değişiklik yapılmaz. Görev dosyan güncellenirse kullanıcı oturumu yeniden başlatır.
 
-### Ortak API sözleşmesi v4
+### Ortak API sözleşmesi v5
+
+**v5 (etkinliği Spark yazar, Cumartesi 15:00):** Canlı modda (`APP_MODE=live`) etkinlik artık hazır kalıptan seçilmez, Spark her seferinde yeni bir etkinlik yazar; sunucu bunu denetler. Hedefler 2'den 10'a çıkar (`backend/content/goals.v2.json`). Her etkinliğin bir **yaklaşımı** (`approach`) vardır; uyarlama artık yöntem yerine yaklaşıma göre yapılır. `Plan` yanıtına `title` ve `approach` alanları eklenir. Mock mod ve mock'taki "Bilinen durumlar" tablosu **değişmez** (eski 2 hedef, 5 kalıp); mock'ta v5'i göstermek için `gen_` fotoğraf öneki eklenir. Spark iki denemede de denetimden geçemezse eski kalıp yoluna (`source: fallback`) düşülür. Ayrıntı: "Etkinlik üretimi (v5)" bölümü.
 
 **v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
 
@@ -181,7 +183,10 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
   - `summary` şablonlardan üretilen tarafsız "Başlangıç notları" satırlarıdır, model kullanılmaz.
   - Profil teşhis ya da değerlendirme değildir. "Eksik", "gecikme", "iyileştirme alanı" gibi ifadeler kullanılmaz.
 - **Material** `{id, label}`. **Hazard** `{id, label}`.
-- **Plan** `{id, goal_id, goal_title, goal_reason, method_id, method_title, method_version, duration_min, support_level, reason, materials: Material[], steps: string[], source, created_at}`.
+- **Plan** `{id, goal_id, goal_title, goal_reason, method_id, method_title, method_version, title, approach, duration_min, support_level, reason, materials: Material[], steps: string[], source, created_at}`.
+  - `title`: etkinliğin kısa adı (en fazla 50 karakter). Kalıp yolunda `method_title` ile aynıdır.
+  - `approach`: `verbal`, `model`, `choice`, `imitation` veya `play`. Kalıp yolunda yöntemin katalogdaki `approach` alanından gelir.
+  - Spark'ın yazdığı etkinlikte `method_id` = `gen_{approach}`, `method_title` = `title`, `method_version` = 0.
   - `goal_reason`: bu hedefin neden seçildiği. Katalogdaki `goal_reason_texts` içinden gelir.
   - `reason`: bu yöntemin neden seçildiği. Katalogdaki `reason_texts` içinden gelir.
   - `steps` 1–3 Türkçe adımdan oluşur.
@@ -276,6 +281,44 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 - **Onay:** `confirmed: true`, velinin malzemelerin evde olduğunu, uygun boyutta olduğunu ve etkinlik boyunca çocuğun yanında olacağını onayladığını belirtir.
 - **"Başka yöntem dene":** `exclude_method_id` mevcut yöntemin ID'sidir. Alternatif **aynı hedefte** aranır, o yöntem dışarıda bırakılır. Uygun alternatif yoksa 409 `NO_ELIGIBLE_METHOD` döner.
 - **Hiç uygun çift yoksa:** 409 `NO_ELIGIBLE_METHOD` döner (katalogla pratikte oluşmaz, birim testiyle sınanır). İstemci "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin" der.
+
+#### Etkinlik üretimi (v5, yalnız canlı mod)
+
+**Hedefler** (`goals.v2.json`; her hedefte `id, title, description, question_id, min_materials, needs_tags`):
+
+| ID | Başlık | Gereken malzeme |
+|---|---|---|
+| `g_instruction` | Tek adımlı yönergeye uyma | 1 |
+| `g_matching` | Aynı nesneleri eşleştirme | bir `pair` ya da 2 malzeme |
+| `g_imitation` | Taklit etme | 1 |
+| `g_naming` | Nesneyi gösterme ya da adını söyleme | 1 |
+| `g_turn_taking` | Sıra bekleme | 1 |
+| `g_joint_attention` | Ortak dikkat (bakışı ve ilgiyi paylaşma) | 1 |
+| `g_concepts` | İç/dış, üst/alt kavramları | biri `container` olan 2 malzeme |
+| `g_sorting` | Gruplara ayırma | 2 |
+| `g_counting` | Sayma (1–3) | 2 ya da bir `pair` |
+| `g_attributes` | Büyük/küçük, renk ayırt etme | 2 |
+
+Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level` aynı kural). Diğerlerinde `question_id` null: `suggested: false`, `support_level: modeling_allowed`.
+
+**Hedef seçimi (sunucu, deterministik):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. İlk hedef Spark'a verilir; `exclude_method_id` doluysa hedef aynı kalır. Böylece hafta içinde hedefler döner.
+
+**Spark'tan istenen** (JSON schema ile): `{approach, title, steps, materials_used, duration_min, reason_code}`.
+- `approach` beş değerden biri; `exclude_method_id` = `gen_X` ise X olamaz. Aynı hedefte son 3 denemede kullanılmayan yaklaşım ve son sonucu `not_done` olmayan yaklaşım tercih edilir.
+- `title` ≤ 50, `steps` 1–3 adım, her adım 10–160 karakter, Türkçe, veliye hitap ("…koyun", "…deyin").
+- `materials_used`: onaylanan malzeme ID'lerinin boş olmayan alt kümesi. `duration_min` 2–10.
+- `reason_code`: mevcut `reason_texts` kodlarından biri (`R_FIRST_TRY`, `R_ALTERNATIVE`, `R_PREV_*`).
+
+**Sunucu denetimi** (geçmeyen etkinlik reddedilir):
+1. Şema ve Pydantic (`extra=forbid`).
+2. `materials_used` onaylananların alt kümesi; kullanılan her malzemenin `phrase` kökü (ilk 4 harf, Türkçe küçük harf) adımlarda geçer.
+3. Yasak terimler (`backend/content/safety_terms.v1.json`, kelime başı eşleşme, Türkçe küçük harf): ağız/ağza, yut, çiğne, ye/yemek ("yemek kaşığı" malzeme adı hariç), fırlat, tırman, kes, bıçak, makas, ocak, sıcak, kaynar, ateş, çakmak, ilaç, deterjan, boğaz, boyun, bağla, "su dök", "su doldur", sıkıştır; teşhis dili: otizm, teşhis, tanı, tedavi, terapi, gecikme, eksik, bozukluk. Liste dosyadadır, koddan değiştirilmez.
+4. Link, e-posta adresi, `<`, `{` ya da emoji yok.
+5. `support_level` `verbal` olan hedefte `model` yaklaşımı seçilemez.
+
+Ret olursa Spark **bir kez** daha çağrılır; ikinci mesaja ret sebebi eklenir. İkinci de geçmezse ya da toplam süre 20 saniyeyi aşarsa: seçilen hedef eski iki hedeften biriyse onun kalıbı, değilse v4 kalıp yolu çalışır (`source: fallback`). Spark'a çocuğun adı, fotoğraf ya da ham veli notu gitmez; yalnız yaş bandı, profil kodları, hedef, malzemeler ve son denemelerin hedef/yaklaşım/sonuç bilgisi gider.
+
+**Mock'ta `gen_` öneki:** analiz `safe_` ile aynı adayları döner. Bu analizle istenen plan şu sabit etkinliktir: `goal_id: g_concepts`, `approach: play`, `method_id: gen_play`, `title: "İçine, dışına"`, `steps`: ["Kaseyi masaya koyun, yanına bardağı bırakın.", "\"Bardağı kasenin içine koy\" deyin, sonra \"Şimdi dışına çıkar\" deyin.", "Her doğru hamlede birlikte alkışlayın."], `duration_min: 5`, `source: mock`. "Başka yöntem dene" → `approach: imitation`, `method_id: gen_imitation`, `title: "Benim yaptığımı yap"`, adımlar: ["Bardağı kasenin içine koyun ve çocuğunuza gösterin.", "\"Sen de yap\" deyip bardağı ona uzatın."].
 
 #### Sonuç girişi ve not analizi
 
@@ -459,6 +502,32 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - Sözleşmedeki bütün uç noktaları, seed'i ve test seed'ini kur. Hata gövdesi ve durum kodları sözleşmeye birebir uysun.
 - Tablolar: öğretmen, öğrenci, veli (bir öğrencinin birden fazla velisi olabilir), not, ön tanıma profili, analiz, plan ve deneme. Analiz tablosunda yalnız meta veri ve aday ID'leri durur, fotoğraf tutulmaz.
 - Atama tablosu yoktur. Öğretmen hedef atamaz.
+
+**Etkinlik üretimi (v5)**
+- Sözleşmedeki "Etkinlik üretimi (v5)" bölümünü uygula. Mock yol ve mock testleri değişmez; yeni yol yalnız `APP_MODE=live`'da çalışır.
+- `backend/content/goals.v2.json`: tablodaki 10 hedef (eski ikisi aynı ID ve `question_id` ile). `methods.v1.json`'daki her kalıba `approach` ekle: `meth_instr_give`, `meth_instr_show`, `meth_instr_put_in` → `verbal`; `meth_match_same`, `meth_match_distractor` → `choice`. `reason_texts` aynı kalır; `approach_labels`: verbal "Sözel yönerge", model "Model olma", choice "Seçim yapma", imitation "Taklit", play "Oyun içinde".
+- `backend/content/safety_terms.v1.json`: `banned` (kelime kökleri ve ifadeler), `allowed_phrases` ("yemek kaşığı" gibi istisnalar). Sözleşmedeki listeyle başla.
+- `app/ai/generator.py`: hedef seçimi, Spark çağrısı (`stage=spark_generate`, 12 sn), denetleyici (`validate_generated`), bir yeniden deneme, 20 sn toplam bütçe, fallback. Ret sebeplerini log'a kod olarak yaz (`gen_reject=banned_term` gibi), metni yazma.
+- Spark sistem promptu (İngilizce, çıktı Türkçe), olduğu gibi kullan:
+
+```text
+You write ONE short, playful home activity (2-10 minutes) that a parent does with their young child, in Turkish.
+The server already chose the skill goal. You choose the approach and write the activity.
+Rules:
+- Use ONLY the confirmed materials listed in INPUT. Mention each material you use by its Turkish phrase (phrase or phrase_acc). Do not add any other object.
+- 1 to 3 steps. Each step is one clear sentence (10-160 characters) addressed to the parent, in polite plural imperative (e.g. "Kaseyi masaya koyun.", "\"Topu ver\" deyin."). Put exact words the parent says in double quotes.
+- The activity must practise the given goal. Keep it concrete, physical and safe: no putting things in the mouth, eating, throwing, climbing, water, heat, cutting, cords around the body, small parts.
+- Never use diagnostic or clinical language (no autism, diagnosis, therapy, delay, deficit). Never mention the child's name. Be warm and encouraging; end with praise when natural.
+- approach: one of verbal, model, choice, imitation, play. Prefer an approach not used in recent_attempts for this goal; never pick the excluded approach; avoid an approach whose last outcome was not_done. If support_level is verbal, do not pick model.
+- title: max 50 characters, Turkish, no emoji.
+- Match difficulty to age_band and to the last outcomes: after not_done make it easier (fewer steps, more modelling); after independent make it a little harder.
+- reason_code: R_ALTERNATIVE if exclude_approach is set; R_FIRST_TRY if the goal has no previous attempt or the last outcome is unclear; otherwise R_PREV_<LAST OUTCOME IN UPPERCASE>.
+Return only the JSON object.
+```
+
+- Spark girdisi: `{goal: {id, title, description, support_level}, age_band, profile_codes, materials: [{id, label, phrase, phrase_acc, tags}], recent_attempts: [{approach, outcome}] (bu hedefte son 3), exclude_approach}`. Yeniden denemede kullanıcı mesajına `"Previous answer was rejected: <ret kodu>. Fix it."` ekle.
+- Haftalık rapor ve öğretmen paneli 10 hedefi katalogdan okur; `by_goal` yalnız denemesi olan hedefleri listeler.
+- Testler (sahte Spark istemcisiyle): geçerli etkinlik kabul; yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, verbal hedefte `model` ret; ilk ret sonrası ikinci deneme kabul; iki ret → fallback; 20 sn aşımı → fallback; hedef rotasyonu (aynı hafta 3 planda 3 farklı hedef, malzeme uygunsa); `gen_` mock öneki sözleşmedeki sabit etkinlik ve alternatifi; eski mock "Bilinen durumlar" testleri aynen geçer.
 
 **Giriş, davet ve oturum (v4)**
 - Sözleşmedeki "Giriş, davet ve oturum (v4)" kurallarını birebir uygula. Eski `POST /session` (kodla giriş), `POST /parent/register`, `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` ve öğrenci `invite_code` alanı kalkar.
