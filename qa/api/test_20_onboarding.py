@@ -157,3 +157,15 @@ def test_plan_request_has_no_goal_and_system_picks(shared_server, api_factory):
     assert plan["goal_id"] in {g["id"] for g in o.goals()}
     assert plan["goal_title"] == o.goal_by_id(plan["goal_id"])["title"]
     assert plan["goal_reason"] in o.methods_catalog()["goal_reason_texts"].values()
+
+
+CONSENT_V53 = (
+    "Bu bilgiler teşhis için değil, evde yapılacak etkinlikleri çocuğunuza uygun hale getirmek için kullanılır "
+    "ve öğretmeninizle paylaşılır. Etkinlik önerileri için fotoğraflar, notlarınız ve öğretmen notları adlar "
+    "gizlenerek yapay zekâ ile işlenir; fotoğraflar saklanmaz. Dilediğiniz zaman güncelleyebilirsiniz."
+)
+
+
+def test_consent_text_v53(unboarded):
+    """v5.3: onay metni sözleşmedeki cümleyle birebir (yapay zekâ ile işleme ve fotoğrafların saklanmadığı söyleniyor)."""
+    assert unboarded.onboarding()["consent_text"] == CONSENT_V53

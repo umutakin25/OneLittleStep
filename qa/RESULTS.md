@@ -2,13 +2,18 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
-## Koşu 11 · v5.3 hazırlık, main @ `20b010f`: `qa/v53` (2026-12-05)
+## Koşu 11 · v5.3, main @ `ce104e8`: `qa/v53` (2026-12-05)
 
-`main` @ `20b010f` (v5.3 dokümanları; backend v5.2 `baf144b` main'de, **backend v5.3 henüz yok**).
+İlk hazırlık `main` @ `20b010f` (yalnız v5.3 dokümanları) üzerinde yapıldı. Sonra `origin/main` @ `ce104e8` birleştirildi: backend v5.3 (`dc676e9`, PR #25: eşleştirme, boyut, sunucunun yaklaşım seçimi, onay metni). v5.3 kurallarının çoğu yalnız canlı modda (Spark) çalışır; mock planlar değişmez.
 
 | Adım | Sonuç |
 |---|---|
-| `pytest -q` (qa: api + e2e, mock) | **241 geçti, 0 kaldı, 1 xfail (S-1)** |
+| `pytest` (backend birim) / `npm run build` | 350 geçti / geçti |
+| `pytest -q` (qa: api + e2e, mock), backend v5.3 ile | **242 geçti, 0 kaldı, 1 xfail (S-1)** |
+| Yeni: `test_consent_text_v53` | onay metni sözleşmedeki v5.3 cümlesiyle birebir → geçti |
+| Canlı sunucu (`app.onelittlestep.app`) onay metni | **eski metin** → v5.3 henüz canlıya çıkmadı (salt okuma kontrolü) |
+
+Hazırlık koşusu (`20b010f`): 241 geçti, 1 xfail.
 
 - **`qa/README.md` v4 girişe göre güncellendi:** sabit kodlar (`246810`, `135790`, `DENIZ2026`) ve `--parent-code` kaldırıldı; `/auth/demo`, `/test/outbox`, davetle veli, demo hesapları; macOS komutları; `open_`/`gen_` fikstürleri; canlı prova komutları (`--v5-plans`, `--v5-note`, `--pencil`, `--login email`).
 - `lib/server.py`: backend'in artık okumadığı `TEACHER_CODE`/`PARENT_CODE`/`INVITE_CODE*` ortam değişkenleri kaldırıldı.
