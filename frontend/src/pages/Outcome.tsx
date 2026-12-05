@@ -5,6 +5,7 @@ import { api } from '../api/endpoints';
 import type { ButtonOutcome } from '../api/types';
 import { BackButton } from '../components/Nav';
 import { Button, ErrorText, Notice } from '../components/ui';
+import { planTitle } from '../lib/activity';
 import { useSpeechRecognition, useSubmit } from '../lib/hooks';
 import { useFlow } from '../state/flow';
 
@@ -80,7 +81,7 @@ export default function OutcomePage() {
       <BackButton fallback="/ebeveyn/etkinlik" />
       <h1 id="outcome-title">Nasıl geçti?</h1>
       <p className="subtitle">
-        {plan.method_title} · {plan.duration_min} dk
+        {planTitle(plan)} · {plan.duration_min} dk
       </p>
 
       <div className="outcome-list" role="radiogroup" aria-labelledby="outcome-title">

@@ -4,8 +4,8 @@ import type { Attempt } from '../api/types';
 import { attemptsForStudent } from '../lib/teacher';
 import { handle, MOCK_LOGIN_CODE, normalizeEmail, resetMockDb, SEED_EMAILS, withMockDb } from './server';
 import { capitalizeTr } from './selection';
-import { dynamicMaterial, safePhraseAcc } from './catalog';
-import { lowerTr, mockAnalyzeNote, weekStartIso } from './rules';
+import { dynamicMaterial, GOALS_V2, safePhraseAcc } from './catalog';
+import { buildWeekReport, lowerTr, mockAnalyzeNote, weekStartIso } from './rules';
 
 type Body = Record<string, any>;
 
@@ -236,6 +236,67 @@ describe('bilinen durumlar ve uyarlama', () => {
     const an = (await analyze('safe_x.jpg')).body;
     const p = await plan(an, null, { 'X-Test-Fault': 'spark_unauthorized' });
     expect(p.body.source).toBe('fallback');
+  });
+
+  it('kalıp planı v5 alanlarını taşır: title = method_title, approach katalog eşlemesi', async () => {
+    const an = (await analyze('safe_x.jpg')).body;
+    const p = (await plan(an)).body;
+    expect(p).toMatchObject({ method_id: 'meth_instr_give', approach: 'verbal', based_on_note: false });
+    expect(p.title).toBe(p.method_title);
+    await record(p.id);
+    const m = (await plan(an)).body;
+    expect([m.method_id, m.approach]).toEqual(['meth_match_distractor', 'choice']);
+  });
+
+  it('gen_ adayları safe_ ile aynı', async () => {
+    const gen = (await analyze('gen_x.jpg')).body;
+    const safe = (await analyze('safe_x.jpg')).body;
+    expect(gen.status).toBe('ready');
+    expect(gen.candidates).toEqual(safe.candidates);
+    expect(gen.excluded).toEqual([]);
+  });
+
+  it('gen_ → sabit etkinlik "İçine, dışına", alternatif "Benim yaptığımı yap", sonra 409', async () => {
+    const an = (await analyze('gen_x.jpg')).body;
+    const p = await plan(an);
+    expect(p.status).toBe(201);
+    expect(p.body).toMatchObject({
+      goal_id: 'g_concepts',
+      goal_title: 'İç/dış, üst/alt kavramları',
+      approach: 'play',
+      method_id: 'gen_play',
+      method_title: 'İçine, dışına',
+      method_version: 0,
+      title: 'İçine, dışına',
+      duration_min: 5,
+      based_on_note: false,
+      source: 'mock',
+    });
+    expect(p.body.steps).toEqual([
+      'Kaseyi masaya koyun, yanına bardağı bırakın.',
+      '"Bardağı kasenin içine koy" deyin, sonra "Şimdi dışına çıkar" deyin.',
+      'Her doğru hamlede birlikte alkışlayın.',
+    ]);
+    expect(p.body.materials).toEqual(an.candidates);
+
+    const alt = await plan(an, 'gen_play');
+    expect(alt.status).toBe(201);
+    expect(alt.body).toMatchObject({ approach: 'imitation', method_id: 'gen_imitation', title: 'Benim yaptığımı yap', goal_id: 'g_concepts' });
+    expect(alt.body.reason).toBe('Ebeveynin isteğiyle önceki yöntem dışarıda bırakıldı.');
+    expect(alt.body.steps).toEqual(['Bardağı kasenin içine koyun ve çocuğunuza gösterin.', '"Sen de yap" deyip bardağı ona uzatın.']);
+
+    const none = await plan(an, 'gen_imitation');
+    expect(none.status).toBe(409);
+    expect(none.body.error.code).toBe('NO_ELIGIBLE_METHOD');
+  });
+
+  it('gen_ yöntem ID başka analizde 422; gen_ denemesi bilinen durumları bozmaz', async () => {
+    const safe = (await analyze('safe_x.jpg')).body;
+    expect((await plan(safe, 'gen_play')).status).toBe(422);
+    const gen = (await analyze('gen_x.jpg')).body;
+    await record((await plan(gen)).body.id);
+    const p = await plan(safe);
+    expect([p.body.goal_id, p.body.method_id]).toEqual(['g_instruction', 'meth_instr_give']);
   });
 });
 
@@ -634,5 +695,40 @@ describe('yardımcılar', () => {
     expect(weekStartIso(new Date('2026-12-06T22:30:00Z'))).toBe('2026-12-06T21:00:00.000Z');
     // 2026-12-06 Pazar 20:00 UTC = Pazar 23:00 İstanbul
     expect(weekStartIso(new Date('2026-12-06T20:00:00Z'))).toBe('2026-11-29T21:00:00.000Z');
+  });
+});
+
+describe('v5 öğretmen raporu: hedef başlıkları katalogdan', () => {
+  it('denemesi yokken eski iki hedef satırı aynı kalır', async () => {
+    await loginTeacher();
+    const deniz = (await call('GET', '/teacher/dashboard')).body.students.find((s: Body) => s.id === 's_demo');
+    expect(deniz.week_report.by_goal.map((g: Body) => [g.goal_id, g.goal_title])).toEqual([
+      ['g_instruction', 'Tek adımlı yönergeye uyma'],
+      ['g_matching', 'Aynı nesneleri eşleştirme'],
+    ]);
+  });
+
+  it('gen_ denemesi g_concepts satırını katalog başlığıyla ekler', async () => {
+    await loginParent();
+    const an = (await analyze('gen_x.jpg')).body;
+    const p = (await plan(an)).body;
+    expect((await call('POST', '/parent/attempts', { plan_id: p.id, outcome: 'independent' })).status).toBe(201);
+    await loginTeacher();
+    const deniz = (await call('GET', '/teacher/dashboard')).body.students.find((s: Body) => s.id === 's_demo');
+    const rows = deniz.week_report.by_goal as Body[];
+    expect(rows.map((g) => g.goal_id)).toEqual(['g_instruction', 'g_matching', 'g_concepts']);
+    expect(rows[2]).toMatchObject({ goal_title: 'İç/dış, üst/alt kavramları', total: 1, independent: 1 });
+  });
+
+  it('10 hedefin hepsi katalog başlığıyla raporlanır', () => {
+    const now = new Date();
+    const ids = GOALS_V2.map((g) => g.id);
+    const report = buildWeekReport(
+      ids.map((goal_id) => ({ goal_id, outcome: 'assisted' as const, observations: [], created_at: now.toISOString() })),
+      now,
+    );
+    expect(report.by_goal).toHaveLength(10);
+    expect(report.by_goal.map((g) => [g.goal_id, g.goal_title])).toEqual(GOALS_V2.map((g) => [g.id, g.title]));
+    expect(report.by_goal.every((g) => g.total === 1 && g.assisted === 1)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import materialsJson from '@content/materials.v1.json';
 import hazardsJson from '@content/hazards.v1.json';
 import methodsJson from '@content/methods.v1.json';
 import onboardingJson from '@content/onboarding.v1.json';
-import type { Outcome, SupportLevel } from '../api/types';
+import type { Approach, Outcome, SupportLevel } from '../api/types';
 
 export interface CatalogMaterial {
   id: string;
@@ -36,6 +36,8 @@ export interface CatalogMethod {
   allowed_actions: string[];
   material_rule: { count: number; slots: Slot[] };
   fallback_actions: { action_id: string; slot: number }[];
+  /** v5: katalog güncellenince dolu gelir. */
+  approach?: Approach;
 }
 
 export interface CatalogGoal {
@@ -91,4 +93,34 @@ export function dynamicMaterial(id: string, o: DynamicObject): CatalogMaterial {
   return { id, label: o.name, tags, phrase: o.phrase, phrase_acc: safePhraseAcc(o.phrase, o.phrase_acc) };
 }
 export const goalById = (id: string) => GOALS.find((g) => g.id === id);
+
+/**
+ * v5: sözleşmedeki 10 hedefin katalog başlıkları (`goals.v2.json`, eski ikisi aynı ID ile).
+ * Mock seçim kuralı yine eski iki hedefle çalışır; bu liste yalnız rapor ve `gen_` planı içindir.
+ */
+export const GOALS_V2: { id: string; title: string }[] = [
+  { id: 'g_instruction', title: 'Tek adımlı yönergeye uyma' },
+  { id: 'g_matching', title: 'Aynı nesneleri eşleştirme' },
+  { id: 'g_imitation', title: 'Taklit etme' },
+  { id: 'g_naming', title: 'Nesneyi gösterme ya da adını söyleme' },
+  { id: 'g_turn_taking', title: 'Sıra bekleme' },
+  { id: 'g_joint_attention', title: 'Ortak dikkat (bakışı ve ilgiyi paylaşma)' },
+  { id: 'g_concepts', title: 'İç/dış, üst/alt kavramları' },
+  { id: 'g_sorting', title: 'Gruplara ayırma' },
+  { id: 'g_counting', title: 'Sayma (1–3)' },
+  { id: 'g_attributes', title: 'Büyük/küçük, renk ayırt etme' },
+];
+
+/** Hedefin katalog başlığı: önce mevcut katalog, sonra v5 listesi. */
+export const goalTitle = (id: string) => goalById(id)?.title ?? GOALS_V2.find((g) => g.id === id)?.title ?? id;
+
+/** Kalıp yolundaki yaklaşım: katalogda `approach` varsa o, yoksa sözleşmedeki eşleme. */
+const METHOD_APPROACH: Record<string, Approach> = {
+  meth_instr_give: 'verbal',
+  meth_instr_show: 'verbal',
+  meth_instr_put_in: 'verbal',
+  meth_match_same: 'choice',
+  meth_match_distractor: 'choice',
+};
+export const methodApproach = (m: CatalogMethod): Approach => m.approach ?? METHOD_APPROACH[m.id] ?? 'verbal';
 export const methodById = (id: string) => METHODS.find((m) => m.id === id);

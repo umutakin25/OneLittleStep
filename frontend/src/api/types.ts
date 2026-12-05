@@ -14,11 +14,19 @@ export type ReasonCode =
   | 'INVALID_MODEL_OUTPUT'
   | 'MODEL_UNAVAILABLE';
 
+/** v5: etkinliğin yaklaşımı. */
+export type Approach = 'verbal' | 'model' | 'choice' | 'imitation' | 'play';
+
 export interface Material {
   id: string;
   label: string;
+  /** v5.1: yalnız fotoğraf adaylarında dolu olabilir, aksi halde null. */
+  color?: string | null;
 }
-export type Hazard = Material;
+export interface Hazard {
+  id: string;
+  label: string;
+}
 
 export interface Goal {
   id: string;
@@ -102,6 +110,12 @@ export interface Plan {
   method_id: string;
   method_title: string;
   method_version: number;
+  /** v5: etkinliğin kısa adı. Eski kayıtlarda yoksa `method_title` gösterilir. */
+  title?: string;
+  /** v5: etkinliğin yaklaşımı. */
+  approach?: Approach;
+  /** v5.1: etkinlik öğretmen notuna göre kurulduysa true. */
+  based_on_note?: boolean;
   duration_min: number;
   support_level: SupportLevel;
   reason: string;

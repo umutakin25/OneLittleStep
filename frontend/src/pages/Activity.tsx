@@ -5,7 +5,7 @@ import { api } from '../api/endpoints';
 import type { Material, Plan } from '../api/types';
 import { BackButton } from '../components/Nav';
 import { Button, ErrorText, LinkButton, Loading, Notice, Pill } from '../components/ui';
-import { canSwitchToCatalog, catalogSwitchPatch, planRequestBody } from '../lib/activity';
+import { approachLabel, canSwitchToCatalog, catalogSwitchPatch, planRequestBody, planTitle } from '../lib/activity';
 import { useSpeechSynthesis, useSubmit } from '../lib/hooks';
 import { SOURCE_TEXT, SUPPORT_LABEL } from '../lib/labels';
 import { useFlow } from '../state/flow';
@@ -50,9 +50,16 @@ function MaterialChips({
 }
 
 function PlanCard({ plan }: { plan: Plan }) {
+  const approach = approachLabel(plan);
   return (
     <article className="plan-card" aria-labelledby="plan-title">
-      <h2 id="plan-title">{plan.method_title}</h2>
+      <h2 id="plan-title">{planTitle(plan)}</h2>
+      {approach && <p className="plan-approach">{approach}</p>}
+      {plan.based_on_note && (
+        <p className="plan-note-badge">
+          <Pill tone="coral">Öğretmeninizin notuna göre</Pill>
+        </p>
+      )}
       <ul className="pill-row" aria-label="Etkinlik bilgileri">
         <li>
           <Pill>{plan.goal_title}</Pill>
@@ -275,7 +282,7 @@ export default function ActivityPage() {
                 className="speaker-btn"
                 aria-label={tts.speaking ? 'Okumayı durdur' : 'Adımları sesli oku'}
                 aria-pressed={tts.speaking}
-                onClick={() => (tts.speaking ? tts.cancel() : tts.speak([plan.method_title, ...plan.steps]))}
+                onClick={() => (tts.speaking ? tts.cancel() : tts.speak([planTitle(plan), ...plan.steps]))}
               >
                 <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" />
