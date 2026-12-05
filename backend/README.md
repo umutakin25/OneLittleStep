@@ -102,7 +102,7 @@ $env:OPENROUTER_API_KEY="sk-or-..."
 python -m app.cli probe-models
 ```
 
-Kurgusal bir görselle bir Glimmer çağrısı ve bir Spark metin çağrısı yapar, süreleri ve doğrulama sonucunu yazar. Her çağrı 12 saniyelik bütçeyle, otomatik retry olmadan ve `reasoning: {effort: "low"}` ile gider (`REASONING_EFFORT` ile değiştirilebilir).
+Kurgusal bir görselle bir Glimmer çağrısı ve bir Spark metin çağrısı yapar, süreleri ve doğrulama sonucunu yazar. Glimmer çağrısı toplam 20, Spark çağrısı toplam 12 saniyelik bütçeyle, otomatik retry olmadan ve `reasoning: {effort: "low"}` ile gider (`REASONING_EFFORT` ile değiştirilebilir).
 
 ## Yapı
 

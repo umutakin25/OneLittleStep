@@ -50,7 +50,7 @@ class OpenRouterClient:
     def __init__(self, settings: Settings):
         self.settings = settings
         self._http = httpx.Client(
-            timeout=httpx.Timeout(settings.model_timeout_s),
+            timeout=httpx.Timeout(max(settings.glimmer_timeout_s, settings.spark_timeout_s)),
             headers={
                 "Content-Type": "application/json",
                 "X-Title": "OneLittleStep demo",
@@ -58,12 +58,18 @@ class OpenRouterClient:
         )
 
         # Toplam süre bütçesi için: httpx zaman aşımı aşama başınadır (bağlantı/okuma),
-        # toplamı sınırlamaz. İstek bir iş parçacığında koşar, en fazla model_timeout_s beklenir.
+        # toplamı sınırlamaz. İstek bir iş parçacığında koşar, en fazla aşamanın bütçesi kadar beklenir.
         self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="openrouter")
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)
         self._http.close()
+
+    def budget_for(self, stage: str) -> float:
+        """Toplam süre bütçesi: Glimmer aşamaları 20 sn, Spark aşamaları 12 sn."""
+        if "glimmer" in stage:
+            return self.settings.glimmer_timeout_s
+        return self.settings.spark_timeout_s
 
     def chat_json(
         self,
@@ -76,7 +82,8 @@ class OpenRouterClient:
         api_key: str,
         request_id: str = "-",
     ) -> dict:
-        """Tek çağrı, 12 sn bütçe, otomatik retry yok. JSON nesnesi döner."""
+        """Tek çağrı, aşamanın toplam bütçesiyle, otomatik retry yok. JSON nesnesi döner."""
+        budget = self.budget_for(stage)
         body = {
             "model": model,
             "messages": messages,
@@ -95,7 +102,7 @@ class OpenRouterClient:
                 headers={"Authorization": f"Bearer {api_key}"},
             )
             try:
-                resp = fut.result(timeout=self.settings.model_timeout_s)
+                resp = fut.result(timeout=budget)
             except FutureTimeout:
                 fut.cancel()
                 kind = "timeout"
