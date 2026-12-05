@@ -113,6 +113,8 @@ CREATE TABLE IF NOT EXISTS analyses (
   candidate_ids TEXT NOT NULL,
   excluded_ids TEXT NOT NULL,
   dynamic_materials TEXT NOT NULL DEFAULT '{}',
+  candidate_colors TEXT NOT NULL DEFAULT '{}',
+  variant TEXT,
   source TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
@@ -134,6 +136,9 @@ CREATE TABLE IF NOT EXISTS plans (
   actions TEXT NOT NULL,
   steps TEXT NOT NULL,
   source TEXT NOT NULL,
+  title TEXT,
+  approach TEXT,
+  based_on_note INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS attempts (
@@ -230,6 +235,11 @@ MIGRATIONS = [
     ("analyses", "dynamic_materials", "TEXT NOT NULL DEFAULT '{}'"),  # v3.1
     ("plans", "materials", "TEXT"),  # v3.1
     ("teachers", "center_id", "TEXT REFERENCES centers(id)"),  # v4
+    ("analyses", "candidate_colors", "TEXT NOT NULL DEFAULT '{}'"),  # v5.1
+    ("analyses", "variant", "TEXT"),  # v5 mock gen_
+    ("plans", "title", "TEXT"),  # v5
+    ("plans", "approach", "TEXT"),  # v5
+    ("plans", "based_on_note", "INTEGER NOT NULL DEFAULT 0"),  # v5.1
 ]
 
 

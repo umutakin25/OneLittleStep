@@ -1,0 +1,98 @@
+{
+ "version": 2,
+ "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir. min_materials: gereken en az malzeme; needs_tags: malzemelerden en az birinde bulunması gereken etiketler; pair_ok: tek bir 'pair' etiketli malzeme min_materials: 2 koşulunu da sağlar.",
+ "goals": [
+  {
+   "id": "g_instruction",
+   "title": "Tek adımlı yönergeye uyma",
+   "description": "Basit, tek adımlı bir sözel yönergeyi yerine getirme (ver, göster, koy).",
+   "question_id": "q_one_step",
+   "min_materials": 1,
+   "needs_tags": [],
+   "pair_ok": false
+  },
+  {
+   "id": "g_matching",
+   "title": "Aynı nesneleri eşleştirme",
+   "description": "İki aynı nesneyi bulup yan yana getirme.",
+   "question_id": "q_matching",
+   "min_materials": 2,
+   "needs_tags": [],
+   "pair_ok": true
+  },
+  {
+   "id": "g_imitation",
+   "title": "Taklit etme",
+   "description": "Yetişkinin nesneyle yaptığı basit bir hareketi tekrarlama.",
+   "question_id": null,
+   "min_materials": 1,
+   "needs_tags": [],
+   "pair_ok": false
+  },
+  {
+   "id": "g_naming",
+   "title": "Nesneyi gösterme ya da adını söyleme",
+   "description": "Adı söylenen nesneyi gösterme ya da nesnenin adını söyleme.",
+   "question_id": null,
+   "min_materials": 1,
+   "needs_tags": [],
+   "pair_ok": false
+  },
+  {
+   "id": "g_turn_taking",
+   "title": "Sıra bekleme",
+   "description": "Bir oyunda sırasını bekleyip sırası gelince katılma.",
+   "question_id": null,
+   "min_materials": 1,
+   "needs_tags": [],
+   "pair_ok": false
+  },
+  {
+   "id": "g_joint_attention",
+   "title": "Ortak dikkat (bakışı ve ilgiyi paylaşma)",
+   "description": "Yetişkinle aynı nesneye bakma, ilgiyi bakışla paylaşma.",
+   "question_id": null,
+   "min_materials": 1,
+   "needs_tags": [],
+   "pair_ok": false
+  },
+  {
+   "id": "g_concepts",
+   "title": "İç/dış, üst/alt kavramları",
+   "description": "Nesneleri içine/dışına, üstüne/altına yerleştirme.",
+   "question_id": null,
+   "min_materials": 2,
+   "needs_tags": [
+    "container"
+   ],
+   "pair_ok": false
+  },
+  {
+   "id": "g_sorting",
+   "title": "Gruplara ayırma",
+   "description": "Nesneleri iki ayrı yere ya da gruba ayırma.",
+   "question_id": null,
+   "min_materials": 2,
+   "needs_tags": [],
+   "pair_ok": false
+  },
+  {
+   "id": "g_counting",
+   "title": "Sayma (1–3)",
+   "description": "Bir ile üç arasında nesne sayma.",
+   "question_id": null,
+   "min_materials": 2,
+   "needs_tags": [],
+   "pair_ok": true
+  },
+  {
+   "id": "g_attributes",
+   "title": "Büyük/küçük, renk ayırt etme",
+   "description": "Nesneleri büyüklüğüne ya da rengine göre ayırt etme.",
+   "question_id": null,
+   "min_materials": 2,
+   "needs_tags": [],
+   "pair_ok": false
+  }
+ ]
+}

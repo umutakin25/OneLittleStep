@@ -66,10 +66,18 @@
     "R_PREV_NOT_DONE": "Önceki denemede yapamadı; daha sade bir yöntem seçildi.",
     "R_ALTERNATIVE": "Ebeveynin isteğiyle önceki yöntem dışarıda bırakıldı."
   },
+  "approach_labels": {
+    "verbal": "Sözel yönerge",
+    "model": "Model olma",
+    "choice": "Seçim yapma",
+    "imitation": "Taklit",
+    "play": "Oyun içinde"
+  },
   "goal_reason_texts": {
     "G_SUGGESTED_LEAST": "Ön tanımada önerilen alanlardan, bu hafta en az çalışılanı.",
     "G_ONLY_ELIGIBLE": "Bu malzemelerle yapılabilecek alan bu.",
-    "G_NOT_SUGGESTED": "Malzemeler önerilen alanlara uymadı; uygun başka bir alan seçildi."
+    "G_NOT_SUGGESTED": "Malzemeler önerilen alanlara uymadı; uygun başka bir alan seçildi.",
+    "G_TEACHER_NOTE": "Öğretmeninizin notuna göre seçildi"
   },
   "outcome_labels": {
     "independent": "Tamamen kendi yaptı",
@@ -93,6 +101,7 @@
       "version": 1,
       "goal_id": "g_instruction",
       "title": "\"Ver\" yönergesi",
+      "approach": "verbal",
       "purpose": "Tek adımlı sözel yönergeye uyma: istenen nesneyi yetişkine verme.",
       "duration_min": 5,
       "support_levels": [
@@ -133,6 +142,7 @@
       "version": 1,
       "goal_id": "g_instruction",
       "title": "\"Göster\" yönergesi",
+      "approach": "verbal",
       "purpose": "Tek adımlı sözel yönergeye uyma: istenen nesneyi parmakla gösterme.",
       "duration_min": 5,
       "support_levels": [
@@ -173,6 +183,7 @@
       "version": 1,
       "goal_id": "g_instruction",
       "title": "\"Kaseye koy\" yönergesi",
+      "approach": "verbal",
       "purpose": "Tek adımlı sözel yönergeye uyma: nesneyi kaba yerleştirme.",
       "duration_min": 10,
       "support_levels": [
@@ -225,6 +236,7 @@
       "version": 1,
       "goal_id": "g_matching",
       "title": "Aynısını bul",
+      "approach": "choice",
       "purpose": "Tek seçenek arasından aynı nesneyi eşleştirme.",
       "duration_min": 5,
       "support_levels": [
@@ -265,6 +277,7 @@
       "version": 1,
       "goal_id": "g_matching",
       "title": "Seçenekler arasından aynısı",
+      "approach": "choice",
       "purpose": "Bir çeldirici nesne varken aynı nesneyi eşleştirme.",
       "duration_min": 10,
       "support_levels": [

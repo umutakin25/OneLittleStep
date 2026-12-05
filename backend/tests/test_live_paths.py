@@ -16,9 +16,13 @@ class FakeClient:
         self.responses: dict[str, object] = {}
         self.calls: list[dict] = []
 
-    def chat_json(self, *, stage, model, messages, schema_name, schema, api_key, request_id="-"):
-        self.calls.append({"stage": stage, "model": model, "messages": messages, "schema": schema, "key": api_key})
+    def chat_json(self, *, stage, model, messages, schema_name, schema, api_key, request_id="-", budget=None,
+                  temperature=0):
+        self.calls.append({"stage": stage, "model": model, "messages": messages, "schema": schema, "key": api_key,
+                           "budget": budget, "temperature": temperature})
         r = self.responses[stage]
+        if isinstance(r, list):  # sıralı yanıtlar (yeniden deneme testleri)
+            r = r.pop(0)
         if isinstance(r, Exception):
             raise r
         return r
@@ -90,61 +94,22 @@ def test_live_dynamic_material_plan(live):
     a = upload(c, "x.jpg").json()
     did = a["candidates"][0]["id"]
     assert did.startswith("d_") and a["candidates"][0]["label"] == "Oyuncak araba"
-    fake.responses["spark_plan"] = {
-        "goal_id": "g_instruction", "method_id": "meth_instr_show", "method_version": 1,
-        "actions": [{"action_id": "a_place", "material_id": did}, {"action_id": "a_say_show", "material_id": did}],
-        "goal_reason_code": "G_ONLY_ELIGIBLE", "reason_code": "R_FIRST_TRY",
+    fake.responses["spark_generate"] = {
+        "goal_id": "g_naming", "based_on_note": False, "approach": "verbal", "title": "Araba nerede?",
+        "steps": ["Arabayı masaya koyun.", "\"Araba nerede?\" diye sorun ve göstermesini bekleyin."],
+        "materials_used": [did], "duration_min": 4, "reason_code": "R_FIRST_TRY",
     }
     p = plan(c, a["analysis_id"], [did]).json()
-    assert p["source"] == "spark" and p["materials"] == [{"id": did, "label": "Oyuncak araba"}]
-    assert p["steps"] == ["Masaya bir araba koyun ve çocuğun dikkatini çekin.",
-                          '"Arabayı göster" deyin ve parmağıyla göstermesini 5 saniye bekleyin.']
+    assert p["source"] == "spark" and p["materials"] == [{"id": did, "label": "Oyuncak araba", "color": None}]
+    assert (p["method_id"], p["title"], p["approach"]) == ("gen_verbal", "Araba nerede?", "verbal")
     sent = json.loads(fake.calls[-1]["messages"][1]["content"].split("\n", 1)[1])
-    assert sent["materials"] == [{"id": did, "label": "Oyuncak araba", "tags": ["graspable"]}]
-
-
-def _spark_ok():
-    return {
-        "goal_id": "g_matching", "method_id": "meth_match_same", "method_version": 1,
-        "actions": [{"action_id": "a_split_pair", "material_id": "m_cup_pair"},
-                    {"action_id": "a_model_match", "material_id": "m_cup_pair"}],
-        "goal_reason_code": "G_SUGGESTED_LEAST", "reason_code": "R_FIRST_TRY",
-    }
-
-
-def test_spark_plan_valid(live):
-    c, fake = live
-    fake.responses["spark_plan"] = _spark_ok()
-    r = plan(c, None, headers={"X-Test-Fault": "spark_timeout"})  # canlıda yok sayılır
-    p = r.json()
-    assert r.status_code == 201 and p["source"] == "spark" and p["method_id"] == "meth_match_same"
-    assert fake.calls[-1]["key"] == "sk-spark"
-    assert p["steps"][1].startswith("Bardak çiftini")
-    sent = fake.calls[-1]["messages"][1]["content"]
-    assert "Deniz" not in sent and "s_demo" not in sent and "Ayşe" not in sent and "image" not in sent
-
-
-@pytest.mark.parametrize(
-    "resp",
-    [
-        ModelError("timeout"),
-        ModelError("unauthorized"),
-        dict(_spark_ok(), method_id="meth_instr_give"),
-        dict(_spark_ok(), actions=[{"action_id": "a_say_give", "material_id": "m_cup_pair"}]),
-        dict(_spark_ok(), reason_code="R_NOPE"),
-        dict(_spark_ok(), extra="x"),
-    ],
-)
-def test_spark_plan_invalid_gives_fallback(live, resp):
-    c, fake = live
-    fake.responses["spark_plan"] = resp
-    p = plan(c, None).json()
-    assert p["source"] == "fallback" and (p["goal_id"], p["method_id"]) == ("g_instruction", "meth_instr_give")
+    assert sent["materials"] == [{"id": did, "label": "Oyuncak araba", "phrase": "araba", "phrase_acc": "arabayı",
+                                  "tags": ["graspable"], "color": None}]
 
 
 def test_spark_note_valid_and_masked(live):
     c, fake = live
-    fake.responses["spark_plan"] = ModelError("timeout")
+    fake.responses["spark_generate"] = ModelError("timeout")
     p = plan(c, None).json()
     fake.responses["spark_note"] = {"outcome": "assisted", "observations": ["needed_modeling", "enjoyed"],
                                     "summary": "[çocuk] gösterildikten sonra bardağı verdi."}
@@ -173,7 +138,7 @@ def test_spark_note_valid_and_masked(live):
 )
 def test_spark_note_invalid_saves_unclear(live, resp):
     c, fake = live
-    fake.responses["spark_plan"] = ModelError("timeout")
+    fake.responses["spark_generate"] = ModelError("timeout")
     p = plan(c, None).json()
     fake.responses["spark_note"] = resp
     r = c.post("/api/v1/parent/attempts", json={"plan_id": p["id"], "note": "Kendi yaptı"})

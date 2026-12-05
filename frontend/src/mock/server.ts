@@ -4,6 +4,7 @@
 // v4: e-postalı kodla giriş, işletme/öğretmen/veli davetleri, demo girişi, test outbox.
 import type { TransportRequest, TransportResponse } from '../api/client';
 import type {
+  Approach,
   Attempt,
   ButtonOutcome,
   Goal,
@@ -26,9 +27,11 @@ import {
   dynamicMaterial,
   GOAL_REASON_TEXTS,
   GOALS,
+  goalTitle,
   hazardById,
   materialById,
   MATERIALS,
+  methodApproach,
   METHODS,
   QUESTIONS,
   REASON_TEXTS,
@@ -42,6 +45,28 @@ const OPEN_DYNAMIC = [
   dynamicMaterial('d_mock_1', { name: 'Oyuncak dinozor', phrase: 'dinozor', phrase_acc: 'dinozoru', graspable: true, kind: 'none' }),
   dynamicMaterial('d_mock_2', { name: 'Tahta kaşık', phrase: 'kaşık', phrase_acc: 'kaşığı', graspable: true, kind: 'none' }),
 ];
+
+// `gen_` öneki: v5'te Spark'ın yazdığı etkinliğin sabit örneği ve alternatifi (sözleşme v5).
+const GEN_GOAL_ID = 'g_concepts';
+const GEN_PLANS: { method_id: string; approach: Approach; title: string; steps: string[] }[] = [
+  {
+    method_id: 'gen_play',
+    approach: 'play',
+    title: 'İçine, dışına',
+    steps: [
+      'Kaseyi masaya koyun, yanına bardağı bırakın.',
+      '"Bardağı kasenin içine koy" deyin, sonra "Şimdi dışına çıkar" deyin.',
+      'Her doğru hamlede birlikte alkışlayın.',
+    ],
+  },
+  {
+    method_id: 'gen_imitation',
+    approach: 'imitation',
+    title: 'Benim yaptığımı yap',
+    steps: ['Bardağı kasenin içine koyun ve çocuğunuza gösterin.', '"Sen de yap" deyip bardağı ona uzatın.'],
+  },
+];
+const GEN_METHOD_IDS = GEN_PLANS.map((g) => g.method_id);
 
 /** Analizin adayını çözer: önce o analizin dinamik malzemeleri, sonra katalog. */
 const analysisMaterial = (an: MockAnalysis, id: string) => an.dynamic?.find((m) => m.id === id) ?? materialById(id);
@@ -121,6 +146,8 @@ interface MockAnalysis {
   candidate_ids: string[];
   /** Bu analize özgü dinamik malzemeler (`d_` ID'li); yalnız bu analizde geçerlidir. */
   dynamic?: CatalogMaterial[];
+  /** v5 `gen_` öneki: bu analizle istenen plan sözleşmedeki sabit etkinliktir. */
+  gen?: boolean;
   created_at: string;
 }
 interface MockPlan extends Plan {
@@ -777,6 +804,8 @@ const routes: Record<string, Handler> = {
     if (name.startsWith('timeout_')) return notReady('MODEL_UNAVAILABLE', 'manual_required');
 
     const open = name.startsWith('open_');
+    // `gen_` adayları `safe_` ile aynıdır; fark plan isteğinde (GEN_PLANS).
+    const gen = name.startsWith('gen_');
     const candidate_ids = open
       ? OPEN_DYNAMIC.map((m) => m.id)
       : name.startsWith('pair_')
@@ -792,6 +821,7 @@ const routes: Record<string, Handler> = {
       parent_id: p.id,
       candidate_ids,
       ...(open && { dynamic: OPEN_DYNAMIC }),
+      ...(gen && { gen: true }),
       created_at: new Date().toISOString(),
     };
     db.analyses.push(analysis);
@@ -820,9 +850,17 @@ const routes: Record<string, Handler> = {
     if (!Array.isArray(ids) || ids.length < 1 || ids.length > 3 || !ids.every(isStr) || new Set(ids).size !== ids.length)
       fail(422, 'VALIDATION_ERROR', '1–3 farklı malzeme seçin.');
     const materialIds = ids as string[];
-    if (excludeId !== null && !METHODS.some((m) => m.id === excludeId)) fail(422, 'VALIDATION_ERROR', 'Yöntem bulunamadı.');
 
     let materials: CatalogMaterial[];
+    let gen = false;
+    if (analysisId !== null) {
+      const an = db.analyses.find((a) => a.id === analysisId && a.parent_id === p.id);
+      gen = an?.gen === true;
+    }
+    // `gen_X` yalnız `gen_` analiziyle geçerli bir yöntem ID'sidir.
+    const knownMethod = METHODS.some((m) => m.id === excludeId) || (gen && GEN_METHOD_IDS.includes(excludeId as string));
+    if (excludeId !== null && !knownMethod) fail(422, 'VALIDATION_ERROR', 'Yöntem bulunamadı.');
+
     if (analysisId !== null) {
       const an = db.analyses.find((a) => a.id === analysisId && a.parent_id === p.id);
       if (!an) fail(404, 'NOT_FOUND', 'Analiz bulunamadı.');
@@ -837,6 +875,35 @@ const routes: Record<string, Handler> = {
       materials = materialIds.map((id) => materialById(id)!);
     }
     await sleep(800);
+
+    if (gen) {
+      // v5: Spark'ın yazdığı etkinliğin mock karşılığı; seçim kuralı çalışmaz.
+      const g = excludeId === null ? GEN_PLANS[0] : excludeId === GEN_PLANS[0].method_id ? GEN_PLANS[1] : null;
+      if (!g) return fail(409, 'NO_ELIGIBLE_METHOD', 'Bu malzemelerle başka uygun yöntem yok.');
+      const genPlan: MockPlan = {
+        id: nextId(db, 'pl'),
+        student_id: p.student_id,
+        goal_id: GEN_GOAL_ID,
+        goal_title: goalTitle(GEN_GOAL_ID),
+        goal_reason: GOAL_REASON_TEXTS.G_ONLY_ELIGIBLE,
+        method_id: g.method_id,
+        method_title: g.title,
+        method_version: 0,
+        title: g.title,
+        approach: g.approach,
+        based_on_note: false,
+        duration_min: 5,
+        support_level: 'modeling_allowed',
+        reason: REASON_TEXTS[excludeId === null ? 'R_FIRST_TRY' : 'R_ALTERNATIVE'],
+        materials: materials.map(({ id, label }) => ({ id, label })),
+        steps: [...g.steps],
+        source: 'mock',
+        created_at: new Date().toISOString(),
+      };
+      db.plans.push(genPlan);
+      save(db);
+      return ok(201, publicPlan(genPlan));
+    }
 
     const goals: GoalState[] = goalsFor(studentProfile(db, p.student_id));
     const history = studentAttempts(db, p.student_id);
@@ -859,6 +926,9 @@ const routes: Record<string, Handler> = {
       method_id: sel.method.id,
       method_title: sel.method.title,
       method_version: sel.method.version,
+      title: sel.method.title,
+      approach: methodApproach(sel.method),
+      based_on_note: false,
       duration_min: sel.method.duration_min,
       support_level: sel.goal.support_level,
       reason: REASON_TEXTS[sel.reason_code],

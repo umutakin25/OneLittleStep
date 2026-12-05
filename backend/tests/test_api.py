@@ -245,10 +245,12 @@ def test_plan_from_analysis_and_alternative(parent):
     p = r.json()
     assert (p["goal_id"], p["method_id"], p["source"]) == ("g_instruction", "meth_instr_give", "mock")
     assert p["goal_title"] and p["goal_reason"] and p["reason"]
-    assert p["materials"] == [{"id": "m_cup_pair", "label": "İki aynı plastik bardak"}]
+    assert p["materials"] == [{"id": "m_cup_pair", "label": "İki aynı plastik bardak", "color": None}]
     assert 1 <= len(p["steps"]) <= 3 and p["method_version"] == 1 and p["duration_min"] == 5
     assert set(p) == {"id", "goal_id", "goal_title", "goal_reason", "method_id", "method_title", "method_version",
-                      "duration_min", "support_level", "reason", "materials", "steps", "source", "created_at"}
+                      "duration_min", "support_level", "reason", "materials", "steps", "source", "created_at",
+                      "title", "approach", "based_on_note"}  # v5
+    assert (p["title"], p["approach"], p["based_on_note"]) == (p["method_title"], "verbal", False)
     r = plan(parent, a["analysis_id"], exclude="meth_instr_give")
     assert r.status_code == 201
     assert (r.json()["goal_id"], r.json()["method_id"]) == ("g_instruction", "meth_instr_put_in")
@@ -515,13 +517,14 @@ def test_malformed_json_is_422(parent):
 def test_open_recognition_example(parent):
     a = upload(parent, "open_table.jpg").json()
     assert a["status"] == "ready"
-    assert a["candidates"] == [{"id": "d_mock_1", "label": "Oyuncak dinozor"}, {"id": "d_mock_2", "label": "Tahta kaşık"}]
+    assert a["candidates"] == [{"id": "d_mock_1", "label": "Oyuncak dinozor", "color": None},
+                               {"id": "d_mock_2", "label": "Tahta kaşık", "color": None}]
     assert a["excluded"] == [{"id": "size_small", "label": "Kalem"}]
     p = plan(parent, a["analysis_id"], ["d_mock_1", "d_mock_2"]).json()
     assert (p["goal_id"], p["method_id"]) == ("g_instruction", "meth_instr_give")
     assert p["steps"] == ["Masaya bir dinozor koyun ve çocuğun dikkatini çekin.",
                           "Elinizi uzatıp \"dinozoru ver\" deyin ve 5 saniye bekleyin."]
-    assert p["materials"] == [{"id": "d_mock_1", "label": "Oyuncak dinozor"}]
+    assert p["materials"] == [{"id": "d_mock_1", "label": "Oyuncak dinozor", "color": None}]
     alt = plan(parent, a["analysis_id"], ["d_mock_1", "d_mock_2"], exclude="meth_instr_give").json()
     assert (alt["goal_id"], alt["method_id"]) == ("g_instruction", "meth_instr_show")
 
@@ -539,7 +542,7 @@ def test_dynamic_id_rules(app, parent):
     r = plan(parent, a["analysis_id"], ["d_mock_1"])
     assert r.status_code == 409 and r.json()["error"]["code"] == "STALE_ANALYSIS"
     # Plan, analiz süresi dolsa da dinamik malzemenin adını gösterir; sonuç da kaydedilir.
-    assert p["materials"] == [{"id": "d_mock_2", "label": "Tahta kaşık"}]
+    assert p["materials"] == [{"id": "d_mock_2", "label": "Tahta kaşık", "color": None}]
     at = attempt(parent, p["id"], outcome="independent")
     assert at.status_code == 201 and at.json()["method_title"]
 

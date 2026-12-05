@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnalysisResult, Material, Plan } from '../api/types';
 import { handle, resetMockDb } from '../mock/server';
 import type { FlowState } from '../state/flow';
-import { canSwitchToCatalog, catalogSwitchPatch, planRequestBody } from './activity';
+import { approachLabel, canSwitchToCatalog, catalogSwitchPatch, planRequestBody, planTitle } from './activity';
 
 type FlowPart = Pick<FlowState, 'manual' | 'analysis' | 'selected' | 'confirmed' | 'plan'>;
 
@@ -71,5 +71,23 @@ describe('08 · Yanlış mı tanındı? Listeden seç', () => {
       analysis_id: null,
       exclude_method_id: res.body.method_id,
     });
+  });
+});
+
+describe('v5 plan kartı: başlık ve yaklaşım etiketi', () => {
+  it('başlık plan.title, yoksa method_title', () => {
+    expect(planTitle({ title: 'İçine, dışına', method_title: '"Ver" yönergesi' })).toBe('İçine, dışına');
+    expect(planTitle({ method_title: '"Ver" yönergesi' })).toBe('"Ver" yönergesi');
+    expect(planTitle({ title: '  ', method_title: '"Ver" yönergesi' })).toBe('"Ver" yönergesi');
+  });
+
+  it('beş yaklaşımın etiketi; bilinmeyen ya da eksikse null', () => {
+    expect(approachLabel({ approach: 'verbal' })).toBe('Sözel yönerge');
+    expect(approachLabel({ approach: 'model' })).toBe('Model olma');
+    expect(approachLabel({ approach: 'choice' })).toBe('Seçim yapma');
+    expect(approachLabel({ approach: 'imitation' })).toBe('Taklit');
+    expect(approachLabel({ approach: 'play' })).toBe('Oyun içinde');
+    expect(approachLabel({})).toBeNull();
+    expect(approachLabel({ approach: 'other' as Plan['approach'] })).toBeNull();
   });
 });

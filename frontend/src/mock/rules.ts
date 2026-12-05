@@ -1,5 +1,5 @@
 import type { Outcome, WeekReport } from '../api/types';
-import { GOALS, OBSERVATION_CODES } from './catalog';
+import { GOALS, GOALS_V2, OBSERVATION_CODES } from './catalog';
 
 /** Türkçeye uygun küçültme: önce İ→i, I→ı, sonra küçült. */
 export function lowerTr(s: string): string {
@@ -47,14 +47,23 @@ export function buildWeekReport(attempts: ReportAttempt[], now: Date = new Date(
   const outcomes = { independent: 0, assisted: 0, not_done: 0, unclear: 0 };
   week.forEach((a) => (outcomes[a.outcome] += 1));
 
-  const by_goal = GOALS.map((g) => {
-    const row = { goal_id: g.id, goal_title: g.title, total: 0, independent: 0, assisted: 0, not_done: 0, unclear: 0 };
+  const row = (g: { id: string; title: string }) => {
+    const r = { goal_id: g.id, goal_title: g.title, total: 0, independent: 0, assisted: 0, not_done: 0, unclear: 0 };
     week.filter((a) => a.goal_id === g.id).forEach((a) => {
-      row.total += 1;
-      row[a.outcome] += 1;
+      r.total += 1;
+      r[a.outcome] += 1;
     });
-    return row;
-  });
+    return r;
+  };
+  // Mock'ta eski iki hedef her zaman satırdır; v5 hedefleri (ör. `gen_` planındaki g_concepts)
+  // yalnız bu hafta denemesi varsa katalog başlığıyla eklenir.
+  const base = new Set(GOALS.map((g) => g.id));
+  const by_goal = [
+    ...GOALS.map(row),
+    ...GOALS_V2.filter((g) => !base.has(g.id))
+      .map(row)
+      .filter((r) => r.total > 0),
+  ];
 
   const codes = Object.keys(OBSERVATION_CODES);
   const counts = new Map<string, number>();

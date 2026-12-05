@@ -1,0 +1,204 @@
+{
+ "version": 1,
+ "note": "DEMO ÖRNEĞİ. Uzman incelemesinden geçmemiştir. Yalnız canlı modda, Spark etkinliği denetimden geçemezse kullanılır. Yer tutucular: {m1}, {m1_acc}, {m2}, {m2_acc}, {c_acc}, {o_acc}, {c2_color}.",
+ "templates": [
+  {
+   "id": "tpl_give",
+   "goal_id": "g_instruction",
+   "approach": "verbal",
+   "title": "Ver bakalım",
+   "min_materials": 1,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} masaya koyun.",
+    "Elinizi uzatıp \"{m1_acc} ver\" deyin.",
+    "Verince \"Aferin!\" deyip birlikte alkışlayın."
+   ]
+  },
+  {
+   "id": "tpl_put_in",
+   "goal_id": "g_instruction",
+   "approach": "model",
+   "title": "İçine koy",
+   "min_materials": 2,
+   "needs_tags": [
+    "container"
+   ],
+   "steps": [
+    "{c_acc} masaya koyun, {o_acc} yanına bırakın.",
+    "Önce siz {o_acc} içine koyup gösterin, sonra çıkarın.",
+    "\"Sen de içine koy\" deyin ve bekleyin."
+   ]
+  },
+  {
+   "id": "tpl_match_pair",
+   "goal_id": "g_matching",
+   "approach": "choice",
+   "title": "Eşini bul",
+   "min_materials": 1,
+   "needs_tags": [
+    "pair"
+   ],
+   "steps": [
+    "Çiftin bir tekini masaya koyun, diğerini elinizde tutun.",
+    "Elinizdekini gösterip \"Aynısını bul\" deyin.",
+    "Bulunca ikisini yan yana koyup övün."
+   ]
+  },
+  {
+   "id": "tpl_match_choice",
+   "goal_id": "g_matching",
+   "approach": "choice",
+   "title": "Hangisi aynı?",
+   "min_materials": 2,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} ve {m2_acc} masaya yan yana koyun.",
+    "{m1_acc} işaret edip \"Bunun aynısı hangisi?\" diye sorun.",
+    "Doğru olanı gösterirse birlikte alkışlayın."
+   ]
+  },
+  {
+   "id": "tpl_imitate_tap",
+   "goal_id": "g_imitation",
+   "approach": "imitation",
+   "title": "Benim gibi yap",
+   "min_materials": 1,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} masaya iki kez hafifçe vurun.",
+    "\"Sen de yap\" deyip {m1_acc} ona verin.",
+    "Yapınca gülümseyip \"Aynı benim gibi!\" deyin."
+   ]
+  },
+  {
+   "id": "tpl_imitate_lift",
+   "goal_id": "g_imitation",
+   "approach": "imitation",
+   "title": "Yukarı, aşağı",
+   "min_materials": 1,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} yavaşça yukarı kaldırıp indirin.",
+    "\"Şimdi sen\" deyin ve hareketi bir kez daha gösterin."
+   ]
+  },
+  {
+   "id": "tpl_where",
+   "goal_id": "g_naming",
+   "approach": "choice",
+   "title": "Nerede?",
+   "min_materials": 2,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} ve {m2_acc} yan yana koyun.",
+    "\"{m1} nerede?\" diye sorun ve göstermesini bekleyin.",
+    "Gösterirse adını tekrar edip övün."
+   ]
+  },
+  {
+   "id": "tpl_name_it",
+   "goal_id": "g_naming",
+   "approach": "verbal",
+   "title": "Bu ne?",
+   "min_materials": 1,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} gösterip \"Bu ne?\" diye sorun.",
+    "Söylerse ya da gösterirse övün; söylemezse adını siz söyleyip tekrar sorun."
+   ]
+  },
+  {
+   "id": "tpl_turns",
+   "goal_id": "g_turn_taking",
+   "approach": "play",
+   "title": "Önce ben, sonra sen",
+   "min_materials": 1,
+   "needs_tags": [],
+   "steps": [
+    "\"Önce ben\" deyip {m1_acc} birkaç saniye tutun.",
+    "\"Şimdi sen\" deyip {m1_acc} ona verin.",
+    "Üç tur sırayla devam edin."
+   ]
+  },
+  {
+   "id": "tpl_look",
+   "goal_id": "g_joint_attention",
+   "approach": "play",
+   "title": "Bak, burada!",
+   "min_materials": 1,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} yüzünüzün yanında tutun.",
+    "Size bakınca \"Bak!\" deyip gülümseyin ve {m1_acc} ona verin."
+   ]
+  },
+  {
+   "id": "tpl_in_out",
+   "goal_id": "g_concepts",
+   "approach": "play",
+   "title": "İçine, dışına",
+   "min_materials": 2,
+   "needs_tags": [
+    "container"
+   ],
+   "steps": [
+    "{c_acc} masaya koyun, {o_acc} yanına bırakın.",
+    "\"İçine koy\" deyin, sonra \"Şimdi dışarı çıkar\" deyin.",
+    "Her doğru hamlede birlikte alkışlayın."
+   ]
+  },
+  {
+   "id": "tpl_on_top",
+   "goal_id": "g_concepts",
+   "approach": "verbal",
+   "title": "Üstüne koy",
+   "min_materials": 2,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} ve {m2_acc} masaya koyun.",
+    "\"{m1_acc} üstüne koy\" deyin; gerekirse elinizle yönlendirin."
+   ]
+  },
+  {
+   "id": "tpl_two_sides",
+   "goal_id": "g_sorting",
+   "approach": "choice",
+   "title": "Herkes yerine",
+   "min_materials": 2,
+   "needs_tags": [],
+   "steps": [
+    "Masada iki yer ayırın: bir yana {m1_acc}, öbür yana {m2_acc} koyun.",
+    "İkisini ortada karıştırın.",
+    "\"Yerine koy\" deyip her birini kendi yerine koymasını bekleyin."
+   ]
+  },
+  {
+   "id": "tpl_count",
+   "goal_id": "g_counting",
+   "approach": "verbal",
+   "title": "Birlikte sayalım",
+   "min_materials": 2,
+   "needs_tags": [],
+   "steps": [
+    "{m1_acc} ve {m2_acc} yan yana dizin.",
+    "Her birine dokunarak \"Bir, iki\" diye birlikte sayın.",
+    "\"Kaç tane?\" diye sorun, cevabını övün."
+   ]
+  },
+  {
+   "id": "tpl_color",
+   "goal_id": "g_attributes",
+   "approach": "choice",
+   "title": "Renkleri seç",
+   "min_materials": 2,
+   "needs_tags": [],
+   "needs_two_colors": true,
+   "steps": [
+    "{m1_acc} ve {m2_acc} yan yana koyun.",
+    "\"{c2_color} olanı ver\" deyin.",
+    "Doğru olanı verirse rengini tekrar edip övün."
+   ]
+  }
+ ]
+}
