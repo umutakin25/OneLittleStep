@@ -92,7 +92,9 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 - Mock sonucunu canlı sonuç gibi raporlama. Her raporda hangi kontrolün `mock`, hangisinin `live` koşulduğunu yaz.
 - Sözleşmede bir değişiklik gerekiyorsa kendin yapma. Kullanıcıya söyle, kullanıcı koordinatöre iletir. Üç dosya birlikte güncellenmeden breaking bir değişiklik yapılmaz. Görev dosyan güncellenirse kullanıcı oturumu yeniden başlatır.
 
-### Ortak API sözleşmesi v3.1
+### Ortak API sözleşmesi v4
+
+**v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
@@ -102,27 +104,40 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
 - **Ne çalışılacağına sistem karar verir.** Veli hedef seçmez, öğretmen de hedef atamaz. Glimmer fotoğraftaki malzemeleri bulur. Sunucu bu malzemelerle yapılabilecek hedef–yöntem çiftlerini çıkarır. Spark bunlar arasından ön tanımaya ve bu haftaki denemelere göre birini seçer. Öğretmen veliye not yazar ve haftalık raporu görür.
 - **Veli sonucu iki yoldan girer.** Ya üç hazır düğmeden birini seçer (Tamamen kendi yaptı / Yardımla yaptı / Yapamadı), ya da dördüncü seçenekle kendi cümleleriyle anlatır (sesle dikte veya yazı). Serbest not Spark ile analiz edilir.
-- **Veli kaydı öğretmenin QR davetiyle yapılır.** Oturum cihazda 30 gün açık kalır. 6 haneli giriş kodu yedek yol olarak kalır.
+- **Giriş e-postayla yapılır (v4).** İşletme öğretmeni, öğretmen veliyi davet eder. Herkes mailine gelen kodla girer. Veli oturumu cihazda 30 gün açık kalır.
 
 **Genel kurallar.** Taban yol `/api/v1`. JSON alanları snake_case. ID'ler string, zamanlar UTC ISO 8601. "Bu hafta" Pazartesi 00:00'dan başlar, saat dilimi `Europe/Istanbul`. Yazma istekleri istemcide istek sürerken kilitlenir. Başarı kodları aşağıdaki tabloda sabittir.
 
-**Seed (kurgusal):**
-- Öğretmen "Elif Hanım", merkez "Demo Rehabilitasyon Merkezi".
-- Öğrenci `s_demo` ("Deniz"). Davet kodu `INVITE_CODE` ortam değişkeninden gelir.
-- İkinci öğrenci `s_demo2` ("Ela"), aynı öğretmene bağlı. Davet kodu `INVITE_CODE_2` ortam değişkeninden gelir (mock varsayılanı `ELA2026`). Hazır velisi ve denemesi yoktur; demoda QR ile canlı kayıt bu öğrenciyle gösterilir.
-- Hazır kayıtlı demo veli "Ayşe Hanım". Erişim kodu `PARENT_CODE`. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı.
+**Seed (kurgusal, e-postalar `.test` uzantılı, gerçek değil):**
+- İşletme "Demo Rehabilitasyon Merkezi" (`c_demo`). Yöneticisi "Merkez Yöneticisi", `yonetici@demo.test`.
+- Öğretmen "Elif Hanım", `elif@demo.test`, `c_demo`'ya bağlı.
+- Öğrenci `s_demo` ("Deniz") ve `s_demo2` ("Ela"), ikisi de Elif Hanım'ın.
+- Veli "Ayşe Hanım", `ayse@demo.test`, Deniz'e bağlı. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı. Ela'nın velisi yoktur; demoda canlı veli daveti Ela ile gösterilir.
 - Hedefler: `g_instruction` (tek adımlı yönerge) ve `g_matching` (eşleştirme).
 
-**Test seed'i:** `s_other` öğrencisi, `pl_other` planı ve `at_other` denemesi. Hiçbir koddan erişilemeyen ayrı bir ilişkide durur, panelde görünmez. "Başka ilişkideki ID → 404" testleri bunlarla yapılır.
+**Test seed'i:** ikinci işletme `c_other` (yönetici `diger-yonetici@demo.test`, öğretmen `diger@demo.test` "Ece Hanım"), `s_other` öğrencisi, `pl_other` planı ve `at_other` denemesi. Demo hesaplarından erişilemez, panelde görünmez. "Başka ilişkideki ID → 404" testleri bunlarla yapılır.
 
 #### Uç noktalar
 
 | Yöntem ve yol | Rol | İstek | Başarılı yanıt |
 |---|---|---|---|
-| GET /health | Açık | Yok | 200 `{status, mode}`, mode = `mock` veya `live` |
-| POST /session | Açık | `{role, access_code}`, role = `teacher` veya `parent` | 200 `{role}` ve oturum çerezi |
+| GET /health | Açık | Yok | 200 `{status, mode, demo_mode}`, mode = `mock` veya `live`, `demo_mode` boolean |
+| POST /auth/request-code | Açık | `{email}` | 202 `{ok: true}`. Her durumda aynı yanıt (kayıtlı olmayan adres belli edilmez) |
+| POST /auth/verify-code | Açık | `{email, code}` | 200 `{role, name}` ve oturum çerezi. role = `admin`, `teacher` veya `parent` |
+| POST /auth/demo | Açık, yalnız `DEMO_MODE=true` | `{account}`, account = `admin`, `teacher` veya `parent` | 200 `{role, name}` ve oturum çerezi. `DEMO_MODE` kapalıysa 404 |
+| GET /session | Oturum | Yok | 200 `{role, name, email}` |
 | DELETE /session | Oturum | Yok | 204, çerez silinir |
-| POST /parent/register | Açık | `{invite_code, parent_name}` | 201 `{role:"parent", access_code}` ve oturum çerezi. `access_code` yedek giriş kodudur, bir kez gösterilir |
+| GET /invites/{token} | Açık | Yok | 200 `{kind, inviter_name, center_name, student_label, email}`. `student_label` yalnız veli davetinde dolu |
+| POST /invites/{token}/accept | Açık | `{name}` | 201 `{role, name}` ve oturum çerezi. Davet tükenir |
+| GET /admin/teachers | Yönetici | Yok | 200 `{center_name, teachers: Teacher[], invites: Invite[]}`. `invites` yalnız bekleyenler |
+| POST /admin/invites | Yönetici | `{email}` | 201 Invite (`kind: teacher`, `link` dolu) ve davet maili |
+| DELETE /admin/invites/{id} | Yönetici | Yok | 204, davet iptal |
+| DELETE /admin/teachers/{id} | Yönetici | Yok | 204. Öğretmen pasif olur, oturumları anında kapanır |
+| POST /teacher/students | Öğretmen | `{label}` (1–40 karakter) | 201 Student |
+| POST /teacher/students/{id}/invites | Öğretmen | `{email}` | 201 Invite (`kind: parent`, `link` dolu) ve davet maili |
+| DELETE /teacher/invites/{id} | Öğretmen | Yok | 204, davet iptal |
+| DELETE /teacher/students/{id}/parents/{parent_id} | Öğretmen | Yok | 204. Velinin bu öğrenciye erişimi ve oturumları anında kapanır |
+| GET /test/outbox | Açık, yalnız `APP_MODE=mock` | Yok | 200 `{mails: [{to, subject, kind, code, link, created_at}]}`, son 20 mail. Live'da 404 |
 | GET /parent/onboarding | Veli | Yok | 200 `{completed, consent_text, questions: Question[], answers}` |
 | POST /parent/onboarding | Veli | `{consent: true, answers: [{question_id, value}]}` | 200 `{profile: Profile}` |
 | GET /parent/home | Veli | Yok | 200 `ParentHome` |
@@ -138,7 +153,9 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
 #### Veri tipleri
 
-- **Student** `{id, label, invite_code, profile: Profile | null, week_report: WeekReport}`. Bu biçim yalnız öğretmen yanıtındadır.
+- **Student** `{id, label, parents: [{id, name, email}], invites: Invite[], profile: Profile | null, week_report: WeekReport}`. Bu biçim yalnız öğretmen yanıtındadır. `invites` yalnız bekleyen veli davetleridir.
+- **Teacher** `{id, name, email, student_count, last_login_at}`. Yalnız yönetici yanıtındadır; öğrenci verisi yöneticiye gösterilmez.
+- **Invite** `{id, kind, email, student_id, status, created_at, expires_at, link}`. `kind` = `admin`, `teacher` veya `parent`. `status` = `pending`, `accepted`, `revoked` veya `expired`. `link` yalnız oluşturma yanıtında doludur (`{APP_PUBLIC_URL}/davet/{token}`), listelerde null.
 - **Goal** `{id, title, suggested, support_level}`.
   - `suggested`: ön tanımada ilgili soruya "Bazen" ya da "Henüz değil" cevabı verildiyse `true`.
   - `support_level`: ilgili cevap "Evet" ise `verbal`, aksi halde `modeling_allowed`.
@@ -174,15 +191,21 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
   - `summary`: en fazla 200 karakterlik özet ya da null.
   - `analysis_source` = `parent` (düğme), `spark`, `mock` veya `none`.
 
-#### Kayıt ve oturum
+#### Giriş, davet ve oturum (v4)
 
-- **Davet kodu öğrenciye bağlıdır.** Öğretmen panelinde kod ve QR birlikte görünür. Veli merkezdeyse QR'ı ekrandan okutur. Uzaktaysa öğretmen aynı bağlantıyı WhatsApp, SMS ya da e-postayla paylaşır. QR içeriği `{site adresi}/kayit?davet={invite_code}` biçimindedir. İstemci bunu `window.location.origin` ile üretir. Kayıt sayfası `davet` parametresini alana önceden doldurur.
-- **Hatalı davet kodu** 401 `INVALID_INVITE_CODE` döner.
-- **Kayıt sonrası:** veli öğrenciye bağlanır, oturum açılır ve rastgele 6 haneli bir yedek giriş kodu döner.
-- **Oturum:** sunucunun verdiği HttpOnly, SameSite=Lax çerezle tutulur. Velide süre 30 gün, öğretmende 12 saattir. Veli aynı cihazda tekrar giriş yapmaz.
+- **Kod ile giriş:** `POST /auth/request-code` adres aktif bir kullanıcıya aitse 6 haneli rastgele bir kod üretip mail atar. Kod 10 dakika geçerlidir, tek kullanımlıktır, en fazla 5 yanlış denemeye izin verir; yeni kod eskisini geçersiz kılar. Veritabanında yalnız `HMAC-SHA256(SESSION_SECRET, email+code)` tutulur. Yanıt her durumda 202'dir. Yanlış, süresi dolmuş ya da tükenmiş kod hep aynı 401 `INVALID_CODE` döner.
+- **Hız sınırı:** aynı adrese 15 dakikada en fazla 3 kod, aynı IP'den 15 dakikada en fazla 10 istek; aşılırsa 429 `RATE_LIMITED` ve `Retry-After`.
+- **E-posta:** küçük harfe çevrilip boşlukları kırpılarak saklanır ve eşlenir. Bir adres tek bir hesaba aittir. Başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner. v4'te bir velinin tek öğrencisi vardır.
+- **Davet:** 32 baytlık rastgele token, veritabanında hash'i. 7 gün geçerli, tek kullanımlık. Davet edilen adres hesabın adresi olur, kabulde değiştirilemez. Geçersiz, süresi dolmuş, iptal edilmiş ya da kullanılmış token hep aynı 404 `INVITE_INVALID` döner. Aynı adrese bekleyen davet varsa yenisi eskisini iptal eder.
+- **Kabul sonrası:** yönetici `/yonetim`, öğretmen `/ogretmen`, veli `/tanisma` sayfasına gider.
+- **İlk yönetici:** arayüzden oluşturulmaz. `python -m app.cli create-center --name "…" --admin-email …` işletmeyi oluşturur ve yöneticiye `kind: admin` davet maili atar.
+- **Yetki zinciri:** yönetici yalnız kendi işletmesinin öğretmenlerini ve davetlerini görür. Öğretmen yalnız kendi öğrencilerini, velilerini ve davetlerini görür. Veli yalnız kendi öğrencisini görür. Başka işletme ya da öğretmenin kaydı 404 ile gizlenir. Pasif öğretmenin ya da çıkarılan velinin istekleri 401 döner.
+- **Pasif öğretmenin öğrencileri** işletmede kalır; yeniden atama v4 kapsamında değildir.
+- **Mailler (Türkçe):** giriş kodu ("OneLittleStep giriş kodunuz: 123456. 10 dakika geçerlidir."), öğretmen daveti, veli daveti ("{öğretmen} sizi {öğrenci} için OneLittleStep'e davet etti"), yönetici daveti. Bağlantı ve kod dışında kişisel veri ya da çocuk verisi içermez. `MAIL_MODE=console` iken mail yalnız sunucu loguna ve `/test/outbox`'a yazılır; `resend` iken log'a kod ya da token yazılmaz.
+- **Demo girişi:** `DEMO_MODE=true` iken `POST /auth/demo` seed hesaplarına (`yonetici@`, `elif@`, `ayse@demo.test`) oturum açar. Ürün akışının parçası değildir, yalnız sahne yedeğidir. Varsayılan `false`.
+- **Oturum:** HttpOnly, SameSite=Lax çerez. Velide 30 gün, öğretmen ve yöneticide 7 gün. Oturum sunucuda tutulur; pasifleştirme ve veli çıkarma oturumu anında geçersiz kılar.
 - **Origin kontrolü:** yazma isteklerinde Origin, `APP_ORIGIN` listesine göre kontrol edilir. Liste virgülle ayrılır. Tünel değişince yalnız bu değer güncellenip backend yeniden başlatılır. Örnek: `APP_ORIGIN=http://localhost:5173,http://localhost:8000`.
 - **`COOKIE_SECURE`:** HTTPS ortamında `true`, yerelde http ile `false`.
-- **Hız sınırı:** giriş ve kayıt uç noktalarında basit bir hız sınırı uygulanır.
 - Frontend istekleri göreli URL ve same-origin çerezle gönderir. Rol seçimi, sunucunun erişim kontrolünün yerini tutmaz.
 
 #### Ön tanıma
@@ -270,10 +293,11 @@ Hata gövdesi her zaman `{"error":{"code":"...","message":"Türkçe açıklama"}
 
 | Kod | Anlam |
 |---|---|
-| 401 | `UNAUTHENTICATED`. Girişte `INVALID_ACCESS_CODE`, kayıtta `INVALID_INVITE_CODE` |
+| 401 | `UNAUTHENTICATED`. Kod doğrulamada `INVALID_CODE` |
 | 403 | `FORBIDDEN`, `ONBOARDING_REQUIRED` |
-| 404 | `NOT_FOUND`. Başkasının kaydının varlığı da 404 ile gizlenir |
-| 409 | `STALE_ANALYSIS`, `NO_ELIGIBLE_METHOD`, `ATTEMPT_ALREADY_RECORDED` |
+| 404 | `NOT_FOUND`, `INVITE_INVALID`. Başkasının kaydının varlığı da 404 ile gizlenir |
+| 409 | `STALE_ANALYSIS`, `NO_ELIGIBLE_METHOD`, `ATTEMPT_ALREADY_RECORDED`, `EMAIL_IN_USE` |
+| 429 | `RATE_LIMITED` (`Retry-After` başlığıyla) |
 | 413 | `PHOTO_TOO_LARGE` |
 | 415 | `PHOTO_TYPE_UNSUPPORTED` |
 | 422 | `VALIDATION_ERROR` |
@@ -413,7 +437,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 
   `capture` bazı Android tarayıcılarında galeriyi tamamen kapatır, bu yüzden iki giriş ayrıdır. `getUserMedia` kullanma.
 - **Sesle anlatım:** tarayıcının Web Speech API'sini kullan (`SpeechRecognition` / `webkitSpeechRecognition`, `lang = "tr-TR"`). Desteklenmiyorsa mikrofon düğmesini gizle ve "Klavyenizdeki mikrofonla da yazdırabilirsiniz" bilgisini göster. Ses dosyası sunucuya gönderilmez, yalnız metin gider.
-- **QR:** öğretmen panelinde davet QR'ını küçük bir istemci kütüphanesiyle üret (örneğin `qrcode`). QR içeriği `window.location.origin + "/kayit?davet=" + invite_code`.
+- **v4 e-postalı giriş:** QR ve kodla giriş kalkar, `qrcode` bağımlılığını kaldır. Mock istemci sözleşmedeki yeni uç noktaları uygular; mock'ta seed adreslerine (`yonetici@`, `elif@`, `ayse@demo.test`) gelen kod her zaman `000000`'dır, başka adres için `request-code` yine 202 döner ama kod çalışmaz. Davet bağlantısını paylaşırken Web Share API, yoksa panoya kopyala.
 - Gönderimler beklerken çift dokunmayı engelle. İstek sürerken yazma düğmelerini kilitle.
 - Durumu yalnız renkle değil yazıyla da göster. Klavye odağı ve ekran okuyucu etiketleri ekle.
 - API modunu (mock/live) gizli anahtar gerektirmeyen bir Vite ayarıyla seç (`VITE_API_MODE=mock|live` gibi).
@@ -426,7 +450,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 
 ## Push öncesi
 
-390 px genişlikte ve masaüstünde şunları çalıştır: iki rol, QR ile kayıt ve ön tanıma, kamerayla ve galeriden fotoğraf, manuel yol, alternatif yöntem, üç sonuç düğmesi ve sesle/yazıyla not. PR açıklamasına komutları, doğrulanan durumları (mock/live ayrı) ve backend'e kalan bağımlılıkları yaz.
+390 px genişlikte ve masaüstünde şunları çalıştır: üç rolün mail koduyla girişi, davetle kayıt ve ön tanıma, kamerayla ve galeriden fotoğraf, manuel yol, alternatif yöntem, üç sonuç düğmesi ve sesle/yazıyla not. PR açıklamasına komutları, doğrulanan durumları (mock/live ayrı) ve backend'e kalan bağımlılıkları yaz.
 
 ## Sayfa tasarımları
 
@@ -435,8 +459,9 @@ Her numaralı bölüm ayrı bir ekran görevidir.
 ### Navigasyon
 
 - **Oturumsuz kullanıcı:** `/giris`.
-- **Başarılı giriş:** veli `/ebeveyn`, öğretmen `/ogretmen`.
-- **Kayıt:** QR okutulunca `/kayit?davet=…` açılır → yedek giriş kodu ekranı → `/tanisma` → `/tanisma/ozet` → `/ebeveyn`.
+- **Başarılı giriş:** veli `/ebeveyn`, öğretmen `/ogretmen`, yönetici `/yonetim`. Uygulama açılışında `GET /session` ile rol öğrenilir.
+- **Davet:** mail ya da paylaşılan bağlantı `/davet/{token}` açar → kabul → veli `/tanisma` → `/tanisma/ozet` → `/ebeveyn`; öğretmen `/ogretmen`; yönetici `/yonetim`.
+- **Yönetici:** tek sayfa, Öğretmenler (`/yonetim`).
 - **Ön tanıma tamamlanmamışsa:** `GET /parent/home` yanıtında `onboarding_completed: false` gelirse veya bir istek 403 `ONBOARDING_REQUIRED` dönerse `/tanisma` sayfasına git.
 - **Veli ana yolu:** Ana sayfa → Fotoğraf (veya elle seçim) → Bugünün etkinliği → Nasıl geçti → Kaydedildi → Ana sayfa.
 - **Öğretmen:** tek sayfa, Öğrencilerim.
@@ -482,20 +507,17 @@ Varsayılan palet `age_band` değerinden seçilir. Veli Profil'den değiştirebi
 
 ### 01 · Giriş · /giris
 
-- Logo ve marka adı. Bölümlü seçim: "Veli" ve "Öğretmen".
-- **Veli seçiliyken:**
-  - Üstte bilgi kartı: "Öğretmeninizin verdiği QR kodu okutun ya da gönderdiği bağlantıya dokunun, kayıt kendiliğinden açılır."
-  - Altında "Giriş kodum var" alanı (6 hane) ve "Giriş yap" düğmesi.
-  - Bağlantı: "Davet kodunu elle gir" → `/kayit`.
-- **Öğretmen seçiliyken:** erişim kodu alanı ve "Giriş yap" düğmesi.
-- `POST /session`. Gönderirken düğmeyi kilitle. Hatalı kodda alanın altında tek bir hata göster.
+- Logo ve marka adı. Rol seçimi yok: herkes aynı ekrandan girer.
+- **Adım 1:** "E-posta adresiniz" alanı (`type=email`, `autocomplete=email`) ve "Kod gönder" düğmesi → `POST /auth/request-code`. Yanıt ne olursa olsun adım 2'ye geç ve şunu yaz: "Bu adres kayıtlıysa 6 haneli bir kod gönderdik. Gelen kutunuzu ve spam klasörünü kontrol edin."
+- **Adım 2:** 6 haneli kod alanı (`inputmode=numeric`, `autocomplete=one-time-code`) ve "Giriş yap" → `POST /auth/verify-code`. 401 `INVALID_CODE`: "Kod hatalı ya da süresi dolmuş." "Kodu tekrar gönder" bağlantısı 60 saniye sonra etkinleşir. "E-postayı değiştir" adım 1'e döner. 429: "Çok fazla deneme, biraz sonra tekrar deneyin."
+- Bilgi satırı: "Hesabınız yoksa merkezinizden ya da öğretmeninizden davet isteyin."
+- `GET /health` `demo_mode: true` dönerse en altta küçük, gri bir "Demo hesapları" bölümü: "Yönetici", "Öğretmen", "Veli" bağlantıları → `POST /auth/demo`. `demo_mode` false ise hiç görünmez.
 
-### 02 · Kayıt · /kayit?davet={kod}
+### 02 · Davet · /davet/{token}
 
-- Davet kodu URL'den gelir ve dolu görünür. Elle girişte alan boş başlar.
-- "Adınız" alanı ve "Kaydol" düğmesi. `POST /parent/register`.
-- Başarılı olunca kartta şu metni göster: "Bu cihazda oturumunuz açık kalacak. Başka bir cihaz için yedek giriş kodunuz: 482913". Ardından "Devam et" → `/tanisma`.
-- 401 `INVALID_INVITE_CODE` gelirse davet alanının altında hata göster.
+- `GET /invites/{token}`. Başlık: veli davetinde "{inviter_name} sizi {student_label} için davet etti", öğretmen davetinde "{center_name} sizi öğretmen olarak davet etti", yönetici davetinde "{center_name} yönetimine davet edildiniz".
+- E-posta salt okunur gösterilir. "Adınız" alanı ve "Daveti kabul et" → `POST /invites/{token}/accept`. Başarıda role göre yönlendir.
+- 404 `INVITE_INVALID`: "Bu davet geçersiz ya da süresi dolmuş. Yeni davet isteyin." ve "Girişe dön" bağlantısı.
 
 ### 03 · Ön tanıma · /tanisma
 
@@ -638,12 +660,16 @@ Veli adı, öğrenci, öğretmen ve merkez bilgisi. Altında "Etkinlik renkleri"
 
 ### 13 · Öğrencilerim · /ogretmen
 
-Kaynak: `GET /teacher/dashboard`. Aynı mavi tema, etkinlik paleti yok. Her öğrenci için bir blok (seed'de iki öğrenci var: Deniz ve Ela; mock istemci de ikisini döndürsün, Ela'nın `INVITE_CODE_2` mock kodu `ELA2026`):
+Kaynak: `GET /teacher/dashboard`. Aynı mavi tema, etkinlik paleti yok. Her öğrenci için bir blok (seed'de iki öğrenci var: Deniz ve Ela; mock istemci de ikisini döndürsün, Deniz'in velisi Ayşe Hanım, Ela'nın velisi yok):
 
-**Üst satır:** isim, son etkinlik zamanı ve "Davet" düğmesi. Davet penceresinde şunlar olur:
-- QR kodu: veli merkezdeyken ekrandan okutur.
-- "Bağlantıyı paylaş" düğmesi: aynı adresi (`/kayit?davet=…`) Web Share API ile WhatsApp, SMS veya e-postayla gönderir. Desteklenmiyorsa panoya kopyalar. Veli uzaktayken bu yol kullanılır.
-- Davet kodu ve kopyala eylemi.
+**Sayfa başı:** "Öğrenci ekle" düğmesi → ad alanı → `POST /teacher/students`. Yeni blok listeye eklenir.
+
+**Üst satır:** isim, son etkinlik zamanı.
+
+**"Veliler" alanı:**
+- Bağlı veliler: ad, e-posta ve "Çıkar" (onay penceresiyle) → `DELETE /teacher/students/{id}/parents/{parent_id}`.
+- Bekleyen davetler: e-posta, son geçerlilik tarihi ve "İptal" → `DELETE /teacher/invites/{id}`.
+- "Veli davet et": e-posta alanı → `POST /teacher/students/{id}/invites`. Başarıda "Davet maili gönderildi" ve yanıttaki `link` için "Bağlantıyı paylaş" düğmesi (Web Share API, yoksa panoya kopyala). 409 `EMAIL_IN_USE`: "Bu adres başka bir hesapta kullanılıyor."
 
 **"Bu haftanın raporu" kartı:** mercan başlık şeridi.
 - Toplam etkinlik ve üç sonuç sayacı.
@@ -662,10 +688,19 @@ Kaynak: `GET /teacher/dashboard`. Aynı mavi tema, etkinlik paleti yok. Her öğ
 
 Sayfaya dönüldüğünde ve pencere odaklandığında liste güncellenir. Boşsa "Henüz deneme yok" yazar.
 
+### 14 · Öğretmenler (yönetici) · /yonetim
+
+Kaynak: `GET /admin/teachers`. Aynı mavi tema. Başlık: merkez adı.
+- **Öğretmenler listesi:** ad, e-posta, öğrenci sayısı, son giriş. Her satırda "Erişimi kapat" (onay penceresi: "{ad} artık giriş yapamayacak. Öğrencileri merkezde kalır.") → `DELETE /admin/teachers/{id}`.
+- **"Öğretmen davet et":** e-posta alanı → `POST /admin/invites`. Başarıda "Davet maili gönderildi" ve "Bağlantıyı paylaş".
+- **Bekleyen davetler:** e-posta, son geçerlilik, "İptal".
+- Öğrenci verisi bu sayfada gösterilmez. Sağ üstte "Çıkış".
+
 ### Teslim kontrolü
 
 390 px ekranda ve masaüstünde şunları kontrol et:
-- QR ile kayıt ve yedek kodla giriş
+- Üç rolün mail koduyla girişi ve demo girişi
+- Veli ve öğretmen daveti, kabul, iptal ve çıkarma
 - Ön tanıma ve önerilen hedefler
 - Kamerayla ve galeriden fotoğraf
 - Haftalık rapor
