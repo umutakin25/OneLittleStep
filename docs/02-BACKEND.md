@@ -98,7 +98,7 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
-**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz.
+**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz. (4) Çok öğrenci: `Attempt` yanıtına `student_id` eklendi; ikinci demo öğrencisi `s_demo2` ("Ela") seed'e eklendi.
 
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
@@ -111,6 +111,7 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 **Seed (kurgusal):**
 - Öğretmen "Elif Hanım", merkez "Demo Rehabilitasyon Merkezi".
 - Öğrenci `s_demo` ("Deniz"). Davet kodu `INVITE_CODE` ortam değişkeninden gelir.
+- İkinci öğrenci `s_demo2` ("Ela"), aynı öğretmene bağlı. Davet kodu `INVITE_CODE_2` ortam değişkeninden gelir (mock varsayılanı `ELA2026`). Hazır velisi ve denemesi yoktur; demoda QR ile canlı kayıt bu öğrenciyle gösterilir.
 - Hazır kayıtlı demo veli "Ayşe Hanım". Erişim kodu `PARENT_CODE`. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı.
 - Hedefler: `g_instruction` (tek adımlı yönerge) ve `g_matching` (eşleştirme).
 
@@ -166,7 +167,8 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
   - `reason`: bu yöntemin neden seçildiği. Katalogdaki `reason_texts` içinden gelir.
   - `steps` 1–3 Türkçe adımdan oluşur.
   - `source` = `spark`, `fallback` veya `mock`.
-- **Attempt** `{id, plan_id, goal_id, goal_title, method_id, method_title, input, outcome, note, observations, summary, analysis_source, created_at}`.
+- **Attempt** `{id, student_id, plan_id, goal_id, goal_title, method_id, method_title, input, outcome, note, observations, summary, analysis_source, created_at}`.
+  - `student_id`: denemenin ait olduğu öğrenci. Öğretmen paneli "Son denemeler"i buna göre öğrenci bloklarına ayırır.
   - `input` = `button` veya `note`.
   - `outcome` = `independent`, `assisted`, `not_done` veya `unclear`.
   - `note` yalnız `input = note` ise doludur, 1–1000 karakter.
@@ -406,6 +408,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 | `APP_MODE` | `mock` veya `live` |
 | `TEACHER_CODE`, `PARENT_CODE` | Öğretmen ve demo veli giriş kodları |
 | `INVITE_CODE` | `s_demo` davet kodu |
+| `INVITE_CODE_2` | `s_demo2` ("Ela") davet kodu. Canlı modda zorunlu, `INVITE_CODE` ile aynı olamaz |
 | `SESSION_SECRET` | Oturum imzalama anahtarı |
 | `APP_ORIGIN` | Virgülle ayrılmış izinli origin listesi |
 | `COOKIE_SECURE` | `true` veya `false` |
