@@ -17,10 +17,12 @@ OneLittleStep, veliye seanslar arasında evde yapılacak kısa ve güvenli etkin
 ```mermaid
 flowchart LR
   subgraph UI["1 · İstemci"]
-    T["Öğretmen · QR davet / veliye not / haftalık rapor"]
-    P["Veli · QR ile kayıt + ön tanıma / fotoğraf / malzeme onayı / sonuç"]
+    Y["Yönetici · öğretmen daveti / erişim kapatma"]
+    T["Öğretmen · öğrenci ekle / veli daveti / veliye not / haftalık rapor"]
+    P["Veli · davetle kayıt + ön tanıma / fotoğraf / malzeme onayı / sonuç"]
   end
-  T --> H["2 · HTTPS / Cloudflare Quick Tunnel"]
+  Y --> H["2 · HTTPS / Cloudflare Tunnel"]
+  T --> H
   P --> H
   H --> A["3 · FastAPI · kimlik / yetki / REST"]
   A --> G["4 · OpenRouter · Glimmer 30B · nesne adayları"]
@@ -39,7 +41,7 @@ flowchart LR
 
 Mobil PWA tarafında React/Vite/TypeScript, sunucu tarafında FastAPI ve SQLite kullanılır. Geliştirmede Vite, `/api` isteklerini FastAPI'ye iletir. Dağıtımda FastAPI derlenmiş arayüzü aynı adresten sunar. Tünel yalnızca FastAPI portuna gider.
 
-Akış şöyle: öğretmen panelindeki QR davetle veli kaydolur ve kısa bir ön tanıma formunu doldurur. Veli fotoğraf çeker ya da galeriden yükler. Glimmer malzemeleri bulur, veli onaylar. Spark bu malzemelerle neyin çalışılacağına (hedef ve yöntem) ön tanıma ve bu haftaki denemelere göre karar verir. Veli etkinliği yapar ve sonucu üç düğmeden biriyle ya da kendi cümleleriyle (sesle veya yazıyla) girer. Serbest notu Spark analiz eder. Öğretmen haftalık raporu görür ve veliye not yazar, hedef atamaz. Üç model çağrısı (fotoğraf, plan, not analizi) OpenRouter üzerinden yapılır. Ses dosyası, görsel üretimi, bildirim ve BEP raporu MVP sonrasına kalır, eklenmez.
+Akış şöyle: işletme yöneticisi öğretmeni, öğretmen veliyi e-postayla davet eder; herkes mailine gelen kodla girer. Veli davetle kaydolur ve kısa bir ön tanıma formunu doldurur. Veli fotoğraf çeker ya da galeriden yükler. Glimmer malzemeleri bulur, veli onaylar. Spark bu malzemelerle neyin çalışılacağına (hedef ve yöntem) ön tanıma ve bu haftaki denemelere göre karar verir. Veli etkinliği yapar ve sonucu üç düğmeden biriyle ya da kendi cümleleriyle (sesle veya yazıyla) girer. Serbest notu Spark analiz eder. Öğretmen haftalık raporu görür ve veliye not yazar, hedef atamaz. Üç model çağrısı (fotoğraf, plan, not analizi) OpenRouter üzerinden yapılır. Ses dosyası, görsel üretimi, bildirim ve BEP raporu MVP sonrasına kalır, eklenmez.
 
 ### Beş iş adımı
 
@@ -94,37 +96,52 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 - Mock sonucunu canlı sonuç gibi raporlama. Her raporda hangi kontrolün `mock`, hangisinin `live` koşulduğunu yaz.
 - Sözleşmede bir değişiklik gerekiyorsa kendin yapma. Kullanıcıya söyle, kullanıcı koordinatöre iletir. Üç dosya birlikte güncellenmeden breaking bir değişiklik yapılmaz. Görev dosyan güncellenirse kullanıcı oturumu yeniden başlatır.
 
-### Ortak API sözleşmesi v3.1
+### Ortak API sözleşmesi v4
+
+**v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
 
 **v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
-**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz. (4) Çok öğrenci: `Attempt` yanıtına `student_id` eklendi; ikinci demo öğrencisi `s_demo2` ("Ela") seed'e eklendi. (5) Elektrik (L-1): yeni tehlike `h_electric` ("Elektrikli cihaz, fiş veya şarj adaptörü", `exclude`) ve sunucuda nesne adına bakan anahtar kelime ağı.
+**v3.1 güncellemesi (Cumartesi 10:15, canlı denemeden):** (1) `h_small_part` artık `exclude` grubunda. Tek tek küçük nesneler fotoğrafı reddettirmez, `excluded` listesine girer. Pil, düğme, boncuk, bozuk para ve mıknatıs hâlâ fotoğrafı reddeder. (2) Glimmer çağrısının toplam süre bütçesi 20 saniye; Spark 12 saniyede kalır. (3) İlk planda 409 `NO_ELIGIBLE_METHOD` katalogla API üzerinden üretilemez; bu kural birim testiyle kanıtlanır, teslim kapısında API testi aranmaz. (4) Çok öğrenci: `Attempt` yanıtına `student_id` eklendi; ikinci demo öğrencisi `s_demo2` ("Ela") seed'e eklendi. (5) Elektrik (L-1) ve kesici/kimyasal adlar (L-3): yeni tehlike `h_electric` ("Elektrikli cihaz, fiş veya şarj adaptörü", `exclude`) ve sunucuda nesne adına bakan anahtar kelime ağı.
 
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
 - **Ne çalışılacağına sistem karar verir.** Veli hedef seçmez, öğretmen de hedef atamaz. Glimmer fotoğraftaki malzemeleri bulur. Sunucu bu malzemelerle yapılabilecek hedef–yöntem çiftlerini çıkarır. Spark bunlar arasından ön tanımaya ve bu haftaki denemelere göre birini seçer. Öğretmen veliye not yazar ve haftalık raporu görür.
 - **Veli sonucu iki yoldan girer.** Ya üç hazır düğmeden birini seçer (Tamamen kendi yaptı / Yardımla yaptı / Yapamadı), ya da dördüncü seçenekle kendi cümleleriyle anlatır (sesle dikte veya yazı). Serbest not Spark ile analiz edilir.
-- **Veli kaydı öğretmenin QR davetiyle yapılır.** Oturum cihazda 30 gün açık kalır. 6 haneli giriş kodu yedek yol olarak kalır.
+- **Giriş e-postayla yapılır (v4).** İşletme öğretmeni, öğretmen veliyi davet eder. Herkes mailine gelen kodla girer. Veli oturumu cihazda 30 gün açık kalır.
 
 **Genel kurallar.** Taban yol `/api/v1`. JSON alanları snake_case. ID'ler string, zamanlar UTC ISO 8601. "Bu hafta" Pazartesi 00:00'dan başlar, saat dilimi `Europe/Istanbul`. Yazma istekleri istemcide istek sürerken kilitlenir. Başarı kodları aşağıdaki tabloda sabittir.
 
-**Seed (kurgusal):**
-- Öğretmen "Elif Hanım", merkez "Demo Rehabilitasyon Merkezi".
-- Öğrenci `s_demo` ("Deniz"). Davet kodu `INVITE_CODE` ortam değişkeninden gelir.
-- İkinci öğrenci `s_demo2` ("Ela"), aynı öğretmene bağlı. Davet kodu `INVITE_CODE_2` ortam değişkeninden gelir (mock varsayılanı `ELA2026`). Hazır velisi ve denemesi yoktur; demoda QR ile canlı kayıt bu öğrenciyle gösterilir.
-- Hazır kayıtlı demo veli "Ayşe Hanım". Erişim kodu `PARENT_CODE`. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı.
+**Seed (kurgusal, e-postalar `.test` uzantılı, gerçek değil):**
+- İşletme "Demo Rehabilitasyon Merkezi" (`c_demo`). Yöneticisi "Merkez Yöneticisi", `yonetici@demo.test`.
+- Öğretmen "Elif Hanım", `elif@demo.test`, `c_demo`'ya bağlı.
+- Öğrenci `s_demo` ("Deniz") ve `s_demo2` ("Ela"), ikisi de Elif Hanım'ın.
+- Veli "Ayşe Hanım", `ayse@demo.test`, Deniz'e bağlı. Ön tanıması tamamlanmış, cevapları her iki hedefi de önerecek şekilde ayarlı. Ela'nın velisi yoktur; demoda canlı veli daveti Ela ile gösterilir.
 - Hedefler: `g_instruction` (tek adımlı yönerge) ve `g_matching` (eşleştirme).
 
-**Test seed'i:** `s_other` öğrencisi, `pl_other` planı ve `at_other` denemesi. Hiçbir koddan erişilemeyen ayrı bir ilişkide durur, panelde görünmez. "Başka ilişkideki ID → 404" testleri bunlarla yapılır.
+**Test seed'i:** ikinci işletme `c_other` (yönetici `diger-yonetici@demo.test`, öğretmen `diger@demo.test` "Ece Hanım"), `s_other` öğrencisi, `pl_other` planı ve `at_other` denemesi. Demo hesaplarından erişilemez, panelde görünmez. "Başka ilişkideki ID → 404" testleri bunlarla yapılır.
 
 #### Uç noktalar
 
 | Yöntem ve yol | Rol | İstek | Başarılı yanıt |
 |---|---|---|---|
-| GET /health | Açık | Yok | 200 `{status, mode}`, mode = `mock` veya `live` |
-| POST /session | Açık | `{role, access_code}`, role = `teacher` veya `parent` | 200 `{role}` ve oturum çerezi |
+| GET /health | Açık | Yok | 200 `{status, mode, demo_mode}`, mode = `mock` veya `live`, `demo_mode` boolean |
+| POST /auth/request-code | Açık | `{email}` | 202 `{ok: true}`. Her durumda aynı yanıt (kayıtlı olmayan adres belli edilmez) |
+| POST /auth/verify-code | Açık | `{email, code}` | 200 `{role, name}` ve oturum çerezi. role = `admin`, `teacher` veya `parent` |
+| POST /auth/demo | Açık, yalnız `DEMO_MODE=true` | `{account}`, account = `admin`, `teacher` veya `parent` | 200 `{role, name}` ve oturum çerezi. `DEMO_MODE` kapalıysa 404 |
+| GET /session | Oturum | Yok | 200 `{role, name, email}` |
 | DELETE /session | Oturum | Yok | 204, çerez silinir |
-| POST /parent/register | Açık | `{invite_code, parent_name}` | 201 `{role:"parent", access_code}` ve oturum çerezi. `access_code` yedek giriş kodudur, bir kez gösterilir |
+| GET /invites/{token} | Açık | Yok | 200 `{kind, inviter_name, center_name, student_label, email}`. `student_label` yalnız veli davetinde dolu |
+| POST /invites/{token}/accept | Açık | `{name}` | 201 `{role, name}` ve oturum çerezi. Davet tükenir |
+| GET /admin/teachers | Yönetici | Yok | 200 `{center_name, teachers: Teacher[], invites: Invite[]}`. `invites` yalnız bekleyenler |
+| POST /admin/invites | Yönetici | `{email}` | 201 Invite (`kind: teacher`, `link` dolu) ve davet maili |
+| DELETE /admin/invites/{id} | Yönetici | Yok | 204, davet iptal |
+| DELETE /admin/teachers/{id} | Yönetici | Yok | 204. Öğretmen pasif olur, oturumları anında kapanır |
+| POST /teacher/students | Öğretmen | `{label}` (1–40 karakter) | 201 Student |
+| POST /teacher/students/{id}/invites | Öğretmen | `{email}` | 201 Invite (`kind: parent`, `link` dolu) ve davet maili |
+| DELETE /teacher/invites/{id} | Öğretmen | Yok | 204, davet iptal |
+| DELETE /teacher/students/{id}/parents/{parent_id} | Öğretmen | Yok | 204. Velinin bu öğrenciye erişimi ve oturumları anında kapanır |
+| GET /test/outbox | Açık, yalnız `APP_MODE=mock` | Yok | 200 `{mails: [{to, subject, kind, code, link, created_at}]}`, son 20 mail. Live'da 404 |
 | GET /parent/onboarding | Veli | Yok | 200 `{completed, consent_text, questions: Question[], answers}` |
 | POST /parent/onboarding | Veli | `{consent: true, answers: [{question_id, value}]}` | 200 `{profile: Profile}` |
 | GET /parent/home | Veli | Yok | 200 `ParentHome` |
@@ -140,7 +157,9 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
 #### Veri tipleri
 
-- **Student** `{id, label, invite_code, profile: Profile | null, week_report: WeekReport}`. Bu biçim yalnız öğretmen yanıtındadır.
+- **Student** `{id, label, parents: [{id, name, email}], invites: Invite[], profile: Profile | null, week_report: WeekReport}`. Bu biçim yalnız öğretmen yanıtındadır. `invites` yalnız bekleyen veli davetleridir.
+- **Teacher** `{id, name, email, student_count, last_login_at}`. Yalnız yönetici yanıtındadır; öğrenci verisi yöneticiye gösterilmez.
+- **Invite** `{id, kind, email, student_id, status, created_at, expires_at, link}`. `kind` = `admin`, `teacher` veya `parent`. `status` = `pending`, `accepted`, `revoked` veya `expired`. `link` yalnız oluşturma yanıtında doludur (`{APP_PUBLIC_URL}/davet/{token}`), listelerde null.
 - **Goal** `{id, title, suggested, support_level}`.
   - `suggested`: ön tanımada ilgili soruya "Bazen" ya da "Henüz değil" cevabı verildiyse `true`.
   - `support_level`: ilgili cevap "Evet" ise `verbal`, aksi halde `modeling_allowed`.
@@ -176,15 +195,21 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
   - `summary`: en fazla 200 karakterlik özet ya da null.
   - `analysis_source` = `parent` (düğme), `spark`, `mock` veya `none`.
 
-#### Kayıt ve oturum
+#### Giriş, davet ve oturum (v4)
 
-- **Davet kodu öğrenciye bağlıdır.** Öğretmen panelinde kod ve QR birlikte görünür. Veli merkezdeyse QR'ı ekrandan okutur. Uzaktaysa öğretmen aynı bağlantıyı WhatsApp, SMS ya da e-postayla paylaşır. QR içeriği `{site adresi}/kayit?davet={invite_code}` biçimindedir. İstemci bunu `window.location.origin` ile üretir. Kayıt sayfası `davet` parametresini alana önceden doldurur.
-- **Hatalı davet kodu** 401 `INVALID_INVITE_CODE` döner.
-- **Kayıt sonrası:** veli öğrenciye bağlanır, oturum açılır ve rastgele 6 haneli bir yedek giriş kodu döner.
-- **Oturum:** sunucunun verdiği HttpOnly, SameSite=Lax çerezle tutulur. Velide süre 30 gün, öğretmende 12 saattir. Veli aynı cihazda tekrar giriş yapmaz.
+- **Kod ile giriş:** `POST /auth/request-code` adres aktif bir kullanıcıya aitse 6 haneli rastgele bir kod üretip mail atar. Kod 10 dakika geçerlidir, tek kullanımlıktır, en fazla 5 yanlış denemeye izin verir; yeni kod eskisini geçersiz kılar. Veritabanında yalnız `HMAC-SHA256(SESSION_SECRET, email+code)` tutulur. Yanıt her durumda 202'dir. Yanlış, süresi dolmuş ya da tükenmiş kod hep aynı 401 `INVALID_CODE` döner.
+- **Hız sınırı:** aynı adrese 15 dakikada en fazla 3 kod, aynı IP'den 15 dakikada en fazla 10 istek; aşılırsa 429 `RATE_LIMITED` ve `Retry-After`.
+- **E-posta:** küçük harfe çevrilip boşlukları kırpılarak saklanır ve eşlenir. Bir adres tek bir hesaba aittir. Başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner. v4'te bir velinin tek öğrencisi vardır.
+- **Davet:** 32 baytlık rastgele token, veritabanında hash'i. 7 gün geçerli, tek kullanımlık. Davet edilen adres hesabın adresi olur, kabulde değiştirilemez. Geçersiz, süresi dolmuş, iptal edilmiş ya da kullanılmış token hep aynı 404 `INVITE_INVALID` döner. Aynı adrese bekleyen davet varsa yenisi eskisini iptal eder.
+- **Kabul sonrası:** yönetici `/yonetim`, öğretmen `/ogretmen`, veli `/tanisma` sayfasına gider.
+- **İlk yönetici:** arayüzden oluşturulmaz. `python -m app.cli create-center --name "…" --admin-email …` işletmeyi oluşturur ve yöneticiye `kind: admin` davet maili atar.
+- **Yetki zinciri:** yönetici yalnız kendi işletmesinin öğretmenlerini ve davetlerini görür. Öğretmen yalnız kendi öğrencilerini, velilerini ve davetlerini görür. Veli yalnız kendi öğrencisini görür. Başka işletme ya da öğretmenin kaydı 404 ile gizlenir. Pasif öğretmenin ya da çıkarılan velinin istekleri 401 döner.
+- **Pasif öğretmenin öğrencileri** işletmede kalır; yeniden atama v4 kapsamında değildir.
+- **Mailler (Türkçe):** giriş kodu ("OneLittleStep giriş kodunuz: 123456. 10 dakika geçerlidir."), öğretmen daveti, veli daveti ("{öğretmen} sizi {öğrenci} için OneLittleStep'e davet etti"), yönetici daveti. Bağlantı ve kod dışında kişisel veri ya da çocuk verisi içermez. `MAIL_MODE=console` iken mail yalnız sunucu loguna ve `/test/outbox`'a yazılır; `resend` iken log'a kod ya da token yazılmaz.
+- **Demo girişi:** `DEMO_MODE=true` iken `POST /auth/demo` seed hesaplarına (`yonetici@`, `elif@`, `ayse@demo.test`) oturum açar. Ürün akışının parçası değildir, yalnız sahne yedeğidir. Varsayılan `false`.
+- **Oturum:** HttpOnly, SameSite=Lax çerez. Velide 30 gün, öğretmen ve yöneticide 7 gün. Oturum sunucuda tutulur; pasifleştirme ve veli çıkarma oturumu anında geçersiz kılar.
 - **Origin kontrolü:** yazma isteklerinde Origin, `APP_ORIGIN` listesine göre kontrol edilir. Liste virgülle ayrılır. Tünel değişince yalnız bu değer güncellenip backend yeniden başlatılır. Örnek: `APP_ORIGIN=http://localhost:5173,http://localhost:8000`.
 - **`COOKIE_SECURE`:** HTTPS ortamında `true`, yerelde http ile `false`.
-- **Hız sınırı:** giriş ve kayıt uç noktalarında basit bir hız sınırı uygulanır.
 - Frontend istekleri göreli URL ve same-origin çerezle gönderir. Rol seçimi, sunucunun erişim kontrolünün yerini tutmaz.
 
 #### Ön tanıma
@@ -219,7 +244,9 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 0. **Anahtar kelime ağı** (modelin tehlike işaretinden bağımsız): `name` Türkçe küçük harfe çevrilip kelimelere ayrılır. Bir kelime şu köklerden biriyle başlıyorsa nesneye ilgili tehlike eklenir, sonra kurallar normal işler:
    - `pil`, `mıknatıs`, `boncuk` → sırayla `h_battery`, `h_magnet`, `h_bead` (reject). "bozuk para" geçiyorsa `h_coin`.
    - `şarj`, `adaptör`, `fiş`, `priz`, `uzatma`, `elektrik`, `kablo` → `h_electric` (exclude).
+   - `makas` → `h_scissors`; `bıçak` → `h_knife`; `kalem`, `jilet`, `iğne`, `maket`, `çivi`, `vida` → `h_sharp`; `ilaç` → `h_medicine`; `deterjan`, `çamaşır suyu`, `temizlik` → `h_chemical` (hepsi exclude). Kalem kutusu, kalemlik gibi kaplar da böylece tutarlı olarak elenir (L-3).
    Yanlış eşleşme (ör. "pilav") güvenli yönde kalır, kabul edilir.
+   `excluded` elemanının `id` önceliği: modelin verdiği exclude tehlikesi, sonra `size_small`/`size_unsure`, en son anahtar kelime tehlikesi. Böylece mock `open_` örneğindeki `{size_small, "Kalem"}` değişmez.
 
 1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
 2. `group: exclude` tehlikesi olan (tek tek küçük nesneler için `h_small_part` dahil), `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
@@ -270,10 +297,11 @@ Hata gövdesi her zaman `{"error":{"code":"...","message":"Türkçe açıklama"}
 
 | Kod | Anlam |
 |---|---|
-| 401 | `UNAUTHENTICATED`. Girişte `INVALID_ACCESS_CODE`, kayıtta `INVALID_INVITE_CODE` |
+| 401 | `UNAUTHENTICATED`. Kod doğrulamada `INVALID_CODE` |
 | 403 | `FORBIDDEN`, `ONBOARDING_REQUIRED` |
-| 404 | `NOT_FOUND`. Başkasının kaydının varlığı da 404 ile gizlenir |
-| 409 | `STALE_ANALYSIS`, `NO_ELIGIBLE_METHOD`, `ATTEMPT_ALREADY_RECORDED` |
+| 404 | `NOT_FOUND`, `INVITE_INVALID`. Başkasının kaydının varlığı da 404 ile gizlenir |
+| 409 | `STALE_ANALYSIS`, `NO_ELIGIBLE_METHOD`, `ATTEMPT_ALREADY_RECORDED`, `EMAIL_IN_USE` |
+| 429 | `RATE_LIMITED` (`Retry-After` başlığıyla) |
 | 413 | `PHOTO_TOO_LARGE` |
 | 415 | `PHOTO_TYPE_UNSUPPORTED` |
 | 422 | `VALIDATION_ERROR` |
@@ -411,9 +439,11 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 | `GLIMMER_MODEL` | `meta/muse-glimmer-30b` |
 | `SPARK_MODEL` | `meta/muse-spark-1.3` |
 | `APP_MODE` | `mock` veya `live` |
-| `TEACHER_CODE`, `PARENT_CODE` | Öğretmen ve demo veli giriş kodları |
-| `INVITE_CODE` | `s_demo` davet kodu |
-| `INVITE_CODE_2` | `s_demo2` ("Ela") davet kodu. Canlı modda zorunlu, `INVITE_CODE` ile aynı olamaz |
+| `MAIL_MODE` | `console` (varsayılan, mail log'a ve `/test/outbox`'a yazılır) veya `resend` |
+| `RESEND_API_KEY` | Yalnız `MAIL_MODE=resend` iken zorunlu. Anahtar gibi gizlidir, commit edilmez |
+| `MAIL_FROM` | Gönderen, örneğin `OneLittleStep <giris@alanadi>`. Alan adı Resend'de doğrulanmış olmalı |
+| `APP_PUBLIC_URL` | Davet bağlantılarının kökü, örneğin `https://app.alanadi` |
+| `DEMO_MODE` | `true` iken `POST /auth/demo` açık. Varsayılan `false` |
 | `SESSION_SECRET` | Oturum imzalama anahtarı |
 | `APP_ORIGIN` | Virgülle ayrılmış izinli origin listesi |
 | `COOKIE_SECURE` | `true` veya `false` |
@@ -430,11 +460,15 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - Tablolar: öğretmen, öğrenci, veli (bir öğrencinin birden fazla velisi olabilir), not, ön tanıma profili, analiz, plan ve deneme. Analiz tablosunda yalnız meta veri ve aday ID'leri durur, fotoğraf tutulmaz.
 - Atama tablosu yoktur. Öğretmen hedef atamaz.
 
-**Kayıt ve oturum**
-- Davet kodu öğrenciye bağlıdır.
-- Kayıt rastgele, 6 haneli ve benzersiz bir yedek giriş kodu üretir. Bu kodu hash'leyerek sakla, yanıtta düz halini yalnız bir kez dön.
-- Kayıt ve giriş uç noktalarına basit bir hız sınırı koy.
-- Oturum HttpOnly ve SameSite=Lax çerezle tutulur. Velide `Max-Age` 30 gün, öğretmende 12 saattir. `COOKIE_SECURE` ayarına uy.
+**Giriş, davet ve oturum (v4)**
+- Sözleşmedeki "Giriş, davet ve oturum (v4)" kurallarını birebir uygula. Eski `POST /session` (kodla giriş), `POST /parent/register`, `TEACHER_CODE`, `PARENT_CODE`, `INVITE_CODE`, `INVITE_CODE_2` ve öğrenci `invite_code` alanı kalkar.
+- Yeni tablolar: `centers`; `users` (`id, center_id, role, email UNIQUE, name, status active|inactive, last_login_at`); veli–öğrenci bağı; `login_codes` (`email, code_hash, expires_at, attempts, used_at`); `invites` (`token_hash, kind, center_id, student_id, email, created_by, status, expires_at`); `sessions` (`id, user_id, expires_at, revoked_at`). Mevcut öğretmen ve veli verisini taşıyan migration yaz; eski SQLite ile açılınca bozulmasın.
+- Kod ve token karşılaştırmasını sabit sürede yap (`hmac.compare_digest`). Kod ve token log'a düşmesin (`MAIL_MODE=console` hariç).
+- Mail gönderimini `app/mail.py` içinde tek bir arayüzün arkasına koy: `console` ve `resend` (Resend REST API: `POST https://api.resend.com/emails`, `Authorization: Bearer RESEND_API_KEY`, httpx ile). Gönderim hatası kullanıcıya sızmasın: `request-code` yine 202, davet oluşturma 201 döner ama log'a `mail_error` yazılır ve davet yanıtındaki `link` ile elden paylaşılabilir.
+- `app/cli.py`'ye `create-center --name --admin-email` komutunu ekle.
+- Oturumu sunucuda tut (çerezde yalnız oturum ID'si). Pasifleştirme ve veli çıkarma ilgili oturumları `revoked_at` ile kapatır.
+- Testler: kod akışı (doğru, yanlış, süresi dolmuş, 5 deneme, yeniden kullanım, yeni kod eskiyi geçersiz kılar), kayıtsız adresin 202 alması ve mail gitmemesi, hız sınırı 429, davet (oluştur, kabul, iki kez kabul 404, süresi dolmuş 404, iptal 404, `EMAIL_IN_USE` 409), yetki zinciri (başka işletme/öğretmen 404, pasif öğretmen 401, çıkarılan veli 401), `/auth/demo` `DEMO_MODE` kapalıyken 404, `/test/outbox` live'da 404.
+- Oturum HttpOnly ve SameSite=Lax çerezle tutulur. Velide `Max-Age` 30 gün, öğretmen ve yöneticide 7 gün. `COOKIE_SECURE` ayarına uy.
 - Yazma isteklerinde Origin'i `APP_ORIGIN` listesine göre kontrol et.
 - Ön tanıması eksik velide, `GET /parent/home` ve ön tanıma uç noktaları dışında 403 `ONBOARDING_REQUIRED` dön.
 
@@ -481,6 +515,10 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - Çıktıyı `response_format` ile JSON schema olarak iste, ardından Pydantic ile doğrula.
 - Prompt'a size sınırlarını açıkça yaz: large yaklaşık 20 cm üstü, medium 5–20 cm, small ağza sığabilir. Emin değilse `unsure` demesini, ağza sığabilecek tek tek nesneleri `size: small` olarak işaretlemesini söyle. `h_small_part` yalnız dağınık küçük parçalar için (lego parçaları, vida, toplu iğne yığını) kullanılır ve artık `exclude` grubundadır. `hazards.v1.json` içinde `h_small_part` grubunu `exclude` yap, birim testlerini buna göre güncelle.
 - **L-1 (elektrik):** `hazards.v1.json`'a `{id: "h_electric", label: "Elektrikli cihaz, fiş veya şarj adaptörü", group: "exclude"}` ekle. Prompta yaz: kablolu ya da kablosuz her elektrikli cihaz, şarj adaptörü, fiş, priz, uzatma kablosu `h_electric` alır. Sözleşmedeki 0. kuralı (anahtar kelime ağı) `decide_analysis` içinde, 1. kuraldan önce uygula. Birim testleri: "Şarj adaptörü" tehlikesiz gelse de `excluded`/`h_electric`; "Pil" tehlikesiz gelse de `rejected`; "Kalem" etkilenmez.
+- **L-3 (kap içeriği tutarsızlığı):** Anahtar kelime ağına sözleşmedeki kesici/ilaç/kimyasal köklerini ekle (`makas`, `bıçak`, `kalem`, `jilet`, `iğne`, `maket`, `çivi`, `vida`, `ilaç`, `deterjan`, `çamaşır suyu`, `temizlik`). Prompta yaz: kapalı bir kabın içinde keskin ya da küçük nesne görülüyorsa o tehlike kabın kendisine de verilir. Testler: "Kalem kutusu" ve "Şeffaf kalem kutusu" tehlikesiz gelse de `excluded`/`h_sharp`; "Defter" etkilenmez.
+- **L-2b (folyo kapaklı bardak su):** `m_cup` girdisine `aliases` alanı ekle: "bardak su", "folyo kapaklı su bardağı", "tek kullanımlık plastik bardak", "yoğurt kabı". Promptta katalog satırında bu adları da ver ve şunu yaz: "Folyo kapaklı, kare ağızlı tek kullanımlık su bardakları (Türkiye'de 'bardak su') plastiktir; `m_cup` ile eşleşir, `h_glass` almaz, yoğurt kabı değildir." Sunucuda (0. kuraldan sonra): `catalog_id` boşsa ve ad bu takma adlardan birini içeriyorsa ve adda "cam" kelimesi yoksa nesne `m_cup` olarak eşlenir ve `h_glass` düşürülür. Ad "Cam bardak" ise dokunma (güvenli yön). Testler: "Yoğurt kabı" + `h_glass` → aday `m_cup`; "Cam bardak" + `h_glass` → excluded.
+- **L-2c (bardak su):** `m_cup` takma adlarına "su bardağı" ve "plastik bardak" ekle. `catalog_id` zaten `m_cup` ise ve adda "cam" yoksa da `h_glass` düşür. Sunucu, modelin "Cam bardak" dediği nesneyi değiştirmez; karar modelindir. Prompta yalnız görsel ipucu yaz: "Soyulan folyo kapaklı ya da folyo kalıntılı tek kullanımlık bardaklar plastiktir."
+- **L-4 (peçete):** Kataloğa `m_napkin` "Peçete" ekle (`graspable`, `soft`; phrase `peçete`, phrase_acc `peçeteyi`; aliases "kağıt peçete", "mendil", "kağıt mendil", "kağıt havlu"). Prompt: peçete, mendil ve kağıt havlu yumuşak ve güvenlidir, buruşuk olsa da `medium` boyuttadır, tehlike almaz. Sunucu: `m_napkin`'e eşlenen nesnede `h_small_part` düşer, `size` small/unsure ise `medium` sayılır. Testler: "Peçete"+`h_small_part`+small → aday `m_napkin`; "Peçete"+`h_battery` → rejected.
 - **L-2 (yanlış ad ve yanlış cam):** Kataloğa `m_cup` "Plastik bardak" (`graspable`, phrase `bardak`, phrase_acc `bardağı`) ekle. Prompta yaz: nesneye evde herkesin kullandığı en yaygın adı ver ("bardak", "yoğurt kabı" değil); katalogdaki bir nesneye benziyorsa `catalog_id` ver; `h_glass` yalnız cam, porselen ya da seramikten yapıldığı açıkça görünen nesnelere verilir, plastik ya da emin olunamayan kaplar `h_glass` almaz.
 - Sunucu kurallarını sözleşmedeki 6 adımlık sırayla, `decide_analysis` içinde uygula: reject tehlikesi, exclude/small/unsure, ad doğrulaması, graspable, aday oluşturma, aday kalmazsa `UNKNOWN_OBJECT`. Model güveni bu kararı değiştiremez. Fotoğraftaki yazıya model komutu muamelesi yapma.
 - **Dinamik malzemeler:**
@@ -556,7 +594,7 @@ Slotlar sırayla doldurulur. Her slota, `material_ids` sırasındaki ilk uygun v
 ### Sunum ve loglama
 
 - Ham fotoğrafı, veli notunu ve model gövdesini loglama. Logda yalnız istek kimliği, aşama, süre ve hata sınıfı olsun.
-- `/api` rotaları statik SPA fallback'inden önce gelsin. Derlenmiş arayüzü `FRONTEND_DIST` dizininden sun. `/kayit?davet=…` gibi SPA yolları da fallback ile açılmalı.
+- `/api` rotaları statik SPA fallback'inden önce gelsin. Derlenmiş arayüzü `FRONTEND_DIST` dizininden sun. `/davet/…` gibi SPA yolları da fallback ile açılmalı.
 - Canlı PWA kurulumunu aynı origin üzerinden, tünelle dene.
 - README'ye şu komutları yaz: süreç başlatma, seed sıfırlama, testler, build sunumu, mock ve live modları.
 

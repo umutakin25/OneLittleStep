@@ -57,7 +57,15 @@
         "graspable"
       ],
       "phrase": "bardak",
-      "phrase_acc": "bardağı"
+      "phrase_acc": "bardağı",
+      "aliases": [
+        "bardak su",
+        "folyo kapaklı su bardağı",
+        "tek kullanımlık plastik bardak",
+        "yoğurt kabı",
+        "su bardağı",
+        "plastik bardak"
+      ]
     },
     {
       "id": "m_sock_pair",
@@ -239,6 +247,22 @@
       ],
       "phrase": "eldiven",
       "phrase_acc": "eldiveni"
+    },
+    {
+      "id": "m_napkin",
+      "label": "Peçete",
+      "tags": [
+        "graspable",
+        "soft"
+      ],
+      "phrase": "peçete",
+      "phrase_acc": "peçeteyi",
+      "aliases": [
+        "kağıt peçete",
+        "mendil",
+        "kağıt mendil",
+        "kağıt havlu"
+      ]
     }
   ]
 }
