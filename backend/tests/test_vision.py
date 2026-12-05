@@ -299,11 +299,79 @@ def test_glimmer_prompt_l2b_l3_rules():
     from app.ai.vision import _system_prompt
     p = _system_prompt(CAT)
     assert "m_cup: Plastik bardak (also called: bardak su, folyo kapaklı su bardağı, " \
-           "tek kullanımlık plastik bardak, yoğurt kabı)" in p
+           "tek kullanımlık plastik bardak, yoğurt kabı, su bardağı, plastik bardak)" in p
     assert "m_cup ile eşleşir, h_glass almaz, yoğurt kabı değildir" in p
     assert "inside a closed container" in p
 
 
 def test_m_cup_aliases():
     assert CAT.materials["m_cup"]["aliases"] == [
-        "bardak su", "folyo kapaklı su bardağı", "tek kullanımlık plastik bardak", "yoğurt kabı"]
+        "bardak su", "folyo kapaklı su bardağı", "tek kullanımlık plastik bardak", "yoğurt kabı",
+        "su bardağı", "plastik bardak"]
+
+
+# L-2c (bardak su)
+@pytest.mark.parametrize("name", ["Su bardağı", "Plastik bardak"])
+def test_l2c_new_aliases_map_to_m_cup(name):
+    r = decide([o(name, "bardak", "bardağı", hazards=["h_glass"])])
+    assert (r.status, r.candidate_ids, r.excluded) == ("ready", ["m_cup"], [])
+
+
+def test_l2c_catalog_m_cup_drops_glass_without_cam():
+    r = decide([o("Bardak", "bardak", "bardağı", hazards=["h_glass"], cid="m_cup")])
+    assert (r.candidate_ids, r.excluded) == (["m_cup"], [])
+
+
+@pytest.mark.parametrize("cid", [None, "m_cup"])
+def test_l2c_model_says_glass_cup_server_untouched(cid):
+    r = decide([o("Cam bardak", "bardak", "bardağı", hazards=["h_glass"], cid=cid), BOOK])
+    assert r.candidate_ids == ["m_book"] and r.excluded == [{"id": "h_glass", "label": "Cam bardak"}]
+
+
+# L-4 (peçete)
+def test_l4_napkin_small_part_and_small_is_candidate():
+    r = decide([o("Peçete", "peçete", "peçeteyi", size="small", hazards=["h_small_part"])])
+    assert (r.status, r.candidate_ids, r.excluded) == ("ready", ["m_napkin"], [])
+
+
+@pytest.mark.parametrize("name, size", [("Kağıt mendil", "unsure"), ("Kağıt havlu", "small"), ("Mendil", "medium")])
+def test_l4_napkin_aliases(name, size):
+    r = decide([o(name, "peçete", "peçeteyi", size=size)])
+    assert (r.status, r.candidate_ids, r.excluded) == ("ready", ["m_napkin"], [])
+
+
+@pytest.mark.parametrize("where", ["object", "photo"])
+def test_l4_napkin_with_battery_is_rejected(where):
+    objs = [o("Peçete", "peçete", "peçeteyi", hazards=["h_battery"] if where == "object" else [], cid="m_napkin")]
+    r = decide(objs, hazards=["h_battery"] if where == "photo" else [])
+    assert (r.status, r.reason_code) == ("rejected", "UNSAFE_OBJECT")
+
+
+# Reject ve anahtar kelime tehlikeleri hiçbir durumda düşmez
+def test_keyword_hazard_never_dropped_on_match():
+    # "pil" anahtar kelimesi → h_battery; m_napkin eşleşmesi bunu düşürmez
+    r = decide([o("Pilli mendil", "mendil", "mendili", cid="m_napkin")])
+    assert r.status == "rejected"
+    # "kablo" → h_electric (exclude); m_cup eşleşmesi bunu düşürmez
+    r = decide([o("Kablolu plastik bardak", "bardak", "bardağı"), BOOK])
+    assert r.candidate_ids == ["m_book"] and r.excluded == [{"id": "h_electric", "label": "Kablolu plastik bardak"}]
+
+
+def test_only_listed_hazards_dropped_on_match():
+    # m_cup'ta yalnız h_glass düşer; h_sharp gibi diğer exclude tehlikeleri kalır
+    r = decide([o("Plastik bardak", "bardak", "bardağı", hazards=["h_glass", "h_sharp"]), BOOK])
+    assert r.candidate_ids == ["m_book"] and r.excluded == [{"id": "h_sharp", "label": "Plastik bardak"}]
+    # m_napkin'de h_small_part düşer ama h_chemical kalır
+    r = decide([o("Peçete", "peçete", "peçeteyi", hazards=["h_small_part", "h_chemical"]), BOOK])
+    assert r.excluded == [{"id": "h_chemical", "label": "Peçete"}]
+
+
+def test_catalog_m_napkin_and_prompt():
+    m = CAT.materials["m_napkin"]
+    assert (m["label"], m["tags"], m["phrase"], m["phrase_acc"]) == ("Peçete", ["graspable", "soft"], "peçete", "peçeteyi")
+    assert m["aliases"] == ["kağıt peçete", "mendil", "kağıt mendil", "kağıt havlu"]
+    from app.ai.vision import _system_prompt
+    p = _system_prompt(CAT)
+    assert "Soyulan folyo kapaklı ya da folyo kalıntılı tek kullanımlık bardaklar plastiktir." in p
+    assert "map them to m_napkin, give them size=medium even when crumpled, and no hazards" in p
+    assert "foil_lid" not in p
