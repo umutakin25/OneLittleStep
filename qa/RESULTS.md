@@ -18,7 +18,21 @@ Sunucu: `https://app.onelittlestep.app`, `mode: live`, `demo_mode: true`; v5.3 c
 
 - Plan 7 (`g_attributes`, play) boyutu doğru kullandı: "Bu büyük, kırmızı defter…", "Bu küçük kalem kutusu…".
 - **V5-6 · Bilgi: yaklaşım ile içerik tam örtüşmüyor.** Plan 1 `approach: verbal` ama etkinlik taklit: *Kalem kutusunu havaya kaldırın ve neşeyle "Hadi sen de kaldır" deyin.* Hedef `g_imitation` olduğu için kabul edilebilir; denetim yalnız alanı karşılaştırıyor, içeriği değil.
-- **Bekliyor:** iki renkli malzemeli (kırmızı + mavi) masayla renk notu testi; fotoğraf gelince eklenecek. (v5.1 renk notu tek renkle Canlı prova 4'te geçmişti.)
+
+### Renk notu, üç renkli masa (v5.1 + v5.3, live)
+
+Masa: kırmızı defter, mavi kart (hackathon yaka kartı), yeşil gofret paketi. Komut: `--photo 7.jpg --v5-note`. Not: tester bir ara sunucuyu **530 Cloudflare Tunnel hatası** ile kapalı buldu (≈ 1 dk, 3/3 deneme); Eyüphan açtıktan sonra koşuldu.
+
+| Kontrol | Sonuç |
+|---|---|
+| Glimmer `color` | Defter `kırmızı`, Kâğıt (`m_paper`, mavi kart) `mavi`, Gofret paketi (dinamik) `yeşil` → 3/3 doğru |
+| **Deniz + "Bu hafta renk ayırt etme üzerine çalışın."** | `g_attributes`, `verbal`, `based_on_note: true`, "Öğretmeninizin notuna göre seçildi", "Renkleri Bul Göster": *"Kırmızı olanı göster" deyin…* / *"Mavi olanı ver" ve "Yeşil olanı göster" diyerek renkleri değiştirin…* → üç renk de gerçek malzemelerle örtüşüyor ✔ |
+| **Ela (notu yok)** | `g_instruction`, `based_on_note: false` ✔ (renk adları yine doğru kullanıldı: "Yeşil gofret paketini bana ver") |
+| **Deniz, 3 tarafsız not sonra** | `based_on_note: false` ✔ (`g_naming`, **fallback** `tpl_where`, 16.22 s) |
+
+- **V5-4 devam (bilgi):** fallback yine Spark bütçesinin sınırında geldi (16.22 s ≈ v5.2 Spark bütçesi 16 s): ret değil süre aşımı olası. Sunucu logunda doğrulanabilir.
+- **V5-7 · Yiyecek paketi malzeme oldu (koordinatöre).** "Gofret paketi" tehlikesiz aday oldu ve iki planda kullanıldı ("Yeşil gofret paketini bana ver"). Adımlarda yeme/açma yok, yasak terim yok; ama paketli yiyecek çocuğu açıp yemeye yöneltebilir. Öneri: Glimmer'da yiyecek/şekerleme paketleri için tehlike (ör. `h_food`, exclude) ya da anahtar kelime ağına `gofret`, `çikolata`, `şeker`, `bisküvi`, `cips` kökleri.
+
 
 ## Koşu 11 · v5.3, main @ `ce104e8`: `qa/v53` (2026-12-05)
 
