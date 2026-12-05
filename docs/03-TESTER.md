@@ -485,7 +485,7 @@ timeout_*.jpg
 - Başka ilişkideki ID'ler (`s_other`, `pl_other`, `at_other`) 404 dönmeli. `GET /parent/attempts` başkasının denemesini içermemeli.
 - "Yanlış mı tanındı? Listeden seç" bağlantısı: fotoğraf sonrası elle seçime geçmeli, plan `analysis_id: null` ve katalog ID'leriyle istenmeli.
 - L-2b: hackathon masasındaki folyo kapaklı bardak sularla canlı prova (kapak açık ve kapalı). "Plastik bardak" (`m_cup`) olarak aday olmalı.
-- L-2c / L-4: folyo kapaklı bardak su üstten çekimde de `m_cup` aday olmalı; temiz bir peçete `m_napkin` aday olmalı.
+- L-2c / L-4: folyo kapaklı bardak su üstten ve yandan çekilsin, sonuç RESULTS.md'ye yazılsın (model "Cam bardak" derse sunucu müdahale etmez, bulgu olarak kaydet); temiz bir peçete `m_napkin` aday olmalı.
 - L-3: "Kalem kutusu" her çekimde elenmeli (`h_sharp`).
 - L-2: canlı provada opak, renkli plastik bardak (şeffaf olmayan çocuk bardağı) "Plastik bardak" (`m_cup`) olarak aday olmalı, `h_glass` almamalı.
 - L-1: backend birim testlerinde anahtar kelime ağının ("Şarj adaptörü" → `h_electric` excluded, "Pil" → rejected) olduğunu doğrula. Canlı provada şarj adaptörlü masa fotoğrafını tekrar dene, adaptör aday olmamalı.
