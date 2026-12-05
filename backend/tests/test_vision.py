@@ -61,6 +61,24 @@ def test_rule2_exclude_small_unsure_go_to_excluded():
     ]
 
 
+@pytest.mark.parametrize("where", ["object", "photo"])
+def test_rule2_small_part_is_exclude_not_reject(where):
+    """v3.1 güncellemesi: h_small_part exclude grubunda; fotoğraf reddedilmez."""
+    assert CAT.hazards["h_small_part"]["group"] == "exclude"
+    objs = [o(cid="m_book", name="Kitap", phrase="kitap", acc="kitabı")]
+    if where == "object":
+        objs.insert(0, o("Lego parçaları", "lego", "legoyu", hazards=["h_small_part"]))
+    r = decide(objs, hazards=["h_small_part"] if where == "photo" else [])
+    assert (r.status, r.reason_code, r.candidate_ids) == ("ready", None, ["m_book"])
+    label = "Lego parçaları" if where == "object" else "Ağza sığabilecek küçük parça"
+    assert r.excluded == [{"id": "h_small_part", "label": label}]
+
+
+def test_rule1_reject_group_is_exactly_swallowables():
+    reject = {h for h, v in CAT.hazards.items() if v["group"] == "reject"}
+    assert reject == {"h_battery", "h_button", "h_bead", "h_coin", "h_magnet"}
+
+
 def test_rule2_invalid_name_not_shown_in_excluded():
     r = decide([o("www.kotu.com", "x", "x", hazards=["h_knife"]), o("Kalem 2", "kalem", "kalemi", size="small"),
                 o(cid="m_book")])

@@ -65,7 +65,8 @@ class Settings:
     sqlite_path: Path
     frontend_dist: Path | None
     rate_limit_per_min: int = 20
-    model_timeout_s: float = 12.0
+    glimmer_timeout_s: float = 20.0  # Glimmer çağrısının toplam süre bütçesi
+    spark_timeout_s: float = 12.0  # Spark çağrılarının toplam süre bütçesi
     openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions"
     reasoning_effort: str = "low"
 

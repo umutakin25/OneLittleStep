@@ -1,6 +1,6 @@
 {
   "catalog_version": "2026-12-04.demo",
-  "note": "group=reject: yutulabilir nesne; fotoğraf yolu kapanır (status=rejected, UNSAFE_OBJECT). group=exclude: keskin/sıcak/cam/ilaç/kimyasal/kablo; etkinliğe alınmaz, 'excluded' listesinde döner, analiz ready kalabilir. Liste sunucuda denetlenir, model kararı bunu geçersiz kılamaz.",
+  "note": "group=reject: pil, düğme, boncuk, bozuk para, mıknatıs; fotoğraf yolu kapanır (status=rejected, UNSAFE_OBJECT). group=exclude: dağınık küçük parça/keskin/sıcak/cam/ilaç/kimyasal/kablo; etkinliğe alınmaz, 'excluded' listesinde döner, analiz ready kalabilir. Liste sunucuda denetlenir, model kararı bunu geçersiz kılamaz.",
   "hazards": [
     {
       "id": "h_battery",
@@ -30,7 +30,7 @@
     {
       "id": "h_small_part",
       "label": "Ağza sığabilecek küçük parça",
-      "group": "reject"
+      "group": "exclude"
     },
     {
       "id": "h_knife",
