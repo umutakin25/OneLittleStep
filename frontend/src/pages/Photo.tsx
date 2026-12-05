@@ -109,7 +109,7 @@ export default function PhotoPage() {
         </div>
       )}
 
-      <p className="privacy-note">Fotoğraf analiz için OpenRouter'a gönderilir, uygulamada saklanmaz.</p>
+      <p className="privacy-note">Fotoğraf yapay zekâ ile incelenir, saklanmaz.</p>
 
       <p className="center">
         <LinkButton onClick={manual} disabled={busy}>

@@ -1,8 +1,9 @@
-// Katalog tek kaynaktan okunur: backend/content/*.v1.json
+// Katalog tek kaynaktan okunur: backend/content/*.v1.json ve goals.v2.json
 import materialsJson from '@content/materials.v1.json';
 import hazardsJson from '@content/hazards.v1.json';
 import methodsJson from '@content/methods.v1.json';
 import onboardingJson from '@content/onboarding.v1.json';
+import goalsV2Json from '@content/goals.v2.json';
 import type { Approach, Outcome, SupportLevel } from '../api/types';
 
 export interface CatalogMaterial {
@@ -95,21 +96,10 @@ export function dynamicMaterial(id: string, o: DynamicObject): CatalogMaterial {
 export const goalById = (id: string) => GOALS.find((g) => g.id === id);
 
 /**
- * v5: sözleşmedeki 10 hedefin katalog başlıkları (`goals.v2.json`, eski ikisi aynı ID ile).
+ * v5: 10 hedefin katalog başlıkları (`goals.v2.json`, eski ikisi aynı ID ile).
  * Mock seçim kuralı yine eski iki hedefle çalışır; bu liste yalnız rapor ve `gen_` planı içindir.
  */
-export const GOALS_V2: { id: string; title: string }[] = [
-  { id: 'g_instruction', title: 'Tek adımlı yönergeye uyma' },
-  { id: 'g_matching', title: 'Aynı nesneleri eşleştirme' },
-  { id: 'g_imitation', title: 'Taklit etme' },
-  { id: 'g_naming', title: 'Nesneyi gösterme ya da adını söyleme' },
-  { id: 'g_turn_taking', title: 'Sıra bekleme' },
-  { id: 'g_joint_attention', title: 'Ortak dikkat (bakışı ve ilgiyi paylaşma)' },
-  { id: 'g_concepts', title: 'İç/dış, üst/alt kavramları' },
-  { id: 'g_sorting', title: 'Gruplara ayırma' },
-  { id: 'g_counting', title: 'Sayma (1–3)' },
-  { id: 'g_attributes', title: 'Büyük/küçük, renk ayırt etme' },
-];
+export const GOALS_V2 = (goalsV2Json.goals as { id: string; title: string }[]).map(({ id, title }) => ({ id, title }));
 
 /** Hedefin katalog başlığı: önce mevcut katalog, sonra v5 listesi. */
 export const goalTitle = (id: string) => goalById(id)?.title ?? GOALS_V2.find((g) => g.id === id)?.title ?? id;

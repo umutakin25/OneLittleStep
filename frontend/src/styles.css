@@ -1209,6 +1209,9 @@ details > summary {
   font-weight: 800;
   margin: 0;
 }
+.note-hint {
+  margin: 6px 0 0;
+}
 .note-meta {
   display: flex;
   justify-content: space-between;
