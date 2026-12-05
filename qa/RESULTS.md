@@ -2,21 +2,23 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
-## Koşu 10 · Sözleşme v5 / v5.1 hazırlığı, main @ `5b1b972`: `qa/v5` (2026-12-05)
+## Koşu 10 · Sözleşme v5 / v5.1 (backend #22, frontend #21), main @ `78653d1`: `qa/v5` (2026-12-05)
 
-`main` @ `5b1b97279` (yalnız dokümanlar: sözleşme v5, v5.1, L-3b). **Backend v5 henüz yok** (`feat/backend` son commit `03db45f`, v4). Bu koşu testleri önceden yazar; backend gelince yeniden koşulacak.
+İlk hazırlık `main` @ `5b1b972` (yalnız dokümanlar) üzerinde yapıldı: o an backend v4'tü, `api` 197 geçti / 7 kaldı (yeni v5 testleri). Sonra `origin/main` @ `78653d1` birleştirildi: backend v5 + v5.1 (`bca56ae`, PR #22: Spark etkinlik yazar, 10 hedef, denetleyici, 15 fallback kalıbı, renk, L-3b), frontend v5 (`5518926`, PR #21), dokümanda `fba91cd` (mock `gen_` ikinci alternatif 409).
 
 | Adım | Sonuç |
 |---|---|
-| `pytest -q api` (qa, mock) | **197 geçti, 7 kaldı, 1 xfail (S-1)** |
-| Kalan 7 | hepsi yeni `api/test_95_gen_v5.py`; backend v5'i bekliyor (`gen_` sabit etkinlik yok, planlarda `title`/`approach`/`based_on_note` yok, adaylarda `color` yok) |
-| Eski "Bilinen durumlar", "Uyarlama örneği" ve diğer akışlar | değişmeden geçti |
+| `npm run build` / `npm test` | geçti / 95 geçti |
+| `pytest` (backend birim) | 339 geçti |
+| `pytest -q` (qa: api + e2e, mock) | **241 geçti, 0 kaldı, 1 xfail (S-1)** |
+| Önceden kalan 7 v5 testi | hepsi geçti |
+| Eski "Bilinen durumlar", "Uyarlama örneği", v4 giriş/davet, arayüz akışları | değişmeden geçti |
 
 ### Yeni testler (mock) · `api/test_95_gen_v5.py`
 
 - `gen_` analizi `safe_` ile aynı adayları ve elenenleri dönüyor; her adayda `color` alanı var.
 - `gen_` planı sözleşmedeki sabit etkinlik: `g_concepts`, `play`, `gen_play`, "İçine, dışına", üç adım birebir, 5 dk, `method_version: 0`, `based_on_note: false`, `source: mock`; sonucu girilebiliyor.
-- "Başka yöntem dene" (`exclude_method_id: gen_play`) → `gen_imitation`, "Benim yaptığımı yap", iki adım birebir, aynı hedef.
+- "Başka yöntem dene" (`exclude_method_id: gen_play`) → `gen_imitation`, "Benim yaptığımı yap", iki adım birebir, aynı hedef; bunda bir kez daha → 409 `NO_ELIGIBLE_METHOD`, mevcut planın sonucu girilebiliyor (`fba91cd`).
 - Kalıp yolunda (`safe_`, `pair_`, `open_`) her planda `title` = `method_title`, `approach` beş değerden biri (katalogda varsa onunla aynı), `based_on_note: false`, `gen_` yok.
 - Mock'ta öğretmen notu planı değiştirmiyor.
 - Fikstür: `fixtures/photos/gen_table.jpg` (sentetik, `safe_` sahnesiyle aynı).
@@ -25,7 +27,7 @@ Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, t
 
 `tools/live_probe.py` v4 girişine taşındı (`--login demo` varsayılan, `--login email` kodu sorar; eski `--parent-code` kalktı) ve v5 kontrolleri eklendi:
 
-- `--v5-plans 8 --photo masa.jpg`: aynı masayla art arda 8 plan, her birine sırayla `independent`/`assisted`/`not_done` girilir. Özet: farklı hedef sayısı (≥ 4), farklı yaklaşım sayısı (≥ 3), `source` dağılımı, süreler. Her plan için denetim: `title` ≤ 50, 1–3 adım, adım 10–160 karakter, 2–10 dk, yalnız onaylanan malzemeler, yasak terimler (sunucudaki `safety_terms.v1.json`, yoksa sözleşmedeki liste; ekli haller de: "ağzına", "kesin", "yemesin"), ham ID, link/e-posta/`<`/`{`/emoji, veliye hitap ("…koyun", "…deyin"), malzemelerde olmayan renk adı.
+- `--v5-plans 8 --photo masa.jpg`: aynı masayla art arda 8 plan, her birine sırayla `independent`/`assisted`/`not_done` girilir. Özet: farklı hedef sayısı (≥ 4), farklı yaklaşım sayısı (≥ 3), `source` dağılımı, süreler. Her plan için denetim: `title` ≤ 50, 1–3 adım, adım 10–160 karakter, 2–10 dk, yalnız onaylanan malzemeler, yasak terimler (sunucudaki `safety_terms.v1.json`: `*` kök, diğerleri tam kelime, `allowed_phrases` önce çıkarılır; ek olarak daha sıkı `yeme*` kökü, sunucunun `yemek*` kökünün yakalamadığı "yemesin" gibi halleri işaretler), ham ID, link/e-posta/`<`/`{`/emoji, veliye hitap ("…koyun", "…deyin"), malzemelerde olmayan renk adı.
 - `--v5-note --photo renkli_masa.jpg`: Elif Hanım Deniz'e "Bu hafta renk ayırt etme üzerine çalışın." yazar → Deniz'in planı (`based_on_note: true`, renk hedefi, adımlarda malzemelerin gerçek renkleri beklenir); davetle Ela'ya yeni veli → `based_on_note: false`; Deniz'e 3 tarafsız not → renk notu 4. sıraya düşer, `based_on_note: false` beklenir. Adayların `color` değerleri yazılır.
 - `--pencil --photo kalem_kutusu.jpg`: L-3b, kapalı kalem kutusu aday olmalı, elenmemeli.
 - Not: canlı sunucuda Deniz'e yazılan notlar ve Ela'ya eklenen QA velisi kalıcıdır; sahne öncesi veritabanı sıfırlanmalı ya da notlar bilinmeli.

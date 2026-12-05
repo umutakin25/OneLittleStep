@@ -66,27 +66,30 @@ def timed(fn):
     return r, time.perf_counter() - t
 
 
-def safety_terms() -> list[str]:
+def safety_terms() -> dict:
+    """Sunucunun dosyası (`banned`: '*' ile biten kök, diğerleri tam kelime/ifade; `allowed_phrases` önce çıkarılır).
+    Dosya yoksa sözleşmedeki liste. Ek olarak EXTRA_STEMS kök olarak aranır (sunucudan daha sıkı)."""
     p = ROOT.parent / "backend" / "content" / "safety_terms.v1.json"
     if p.exists():
         data = json.loads(p.read_text(encoding="utf-8"))
-        terms = data.get("terms", data) if isinstance(data, dict) else data
-        out = []
-        for t in terms:
-            out.append(t if isinstance(t, str) else t.get("term") or t.get("text"))
-        return [t for t in out if t]
-    return FALLBACK_TERMS
+        rules = [(t.rstrip("*"), t.endswith("*")) for t in data["banned"]]
+        allowed = list(data.get("allowed_phrases", []))
+    else:
+        rules = [(t, t not in WHOLE_WORD) for t in FALLBACK_TERMS]
+        allowed = ["yemek kaşığı", "yemek kaşığını", "yemek kaşığıyla"]
+    rules += [(t, True) for t in EXTRA_STEMS]
+    return {"rules": rules, "allowed": allowed}
 
 
-def forbidden_hits(text: str, terms: list[str]) -> list[str]:
+def forbidden_hits(text: str, terms: dict) -> list[str]:
     low = tr_lower(text)
+    for a in sorted(terms["allowed"], key=len, reverse=True):
+        low = low.replace(tr_lower(a), " ")
     hits = []
-    for t in list(terms) + EXTRA_STEMS:
+    for t, prefix in terms["rules"]:
         t = tr_lower(t)
-        pat = rf"(?<!\w){re.escape(t)}(?!\w)" if t in WHOLE_WORD else rf"(?<!\w){re.escape(t)}"
-        if re.search(pat, low):
-            if t in ("yemek", "yeme") and not re.search(r"(?<!\w)yeme(?!k kaşığ)", low):
-                continue
+        pat = rf"(?<!\w){re.escape(t)}" if prefix else rf"(?<!\w){re.escape(t)}(?!\w)"
+        if re.search(pat, low) and t not in hits:
             hits.append(t)
     return hits
 
@@ -96,7 +99,7 @@ def addresses_parent(step: str) -> bool:
     return bool(re.search(r"\w(?:y?[ıiuü]n|y?[ıiuü]nız)\b", tr_lower(step)))
 
 
-def audit_plan(pb: dict, approved: dict, terms: list[str]) -> list[str]:
+def audit_plan(pb: dict, approved: dict, terms: dict) -> list[str]:
     """v5 sunucu denetiminin dışarıdan kontrolü; bulunan sorunları döner."""
     issues = []
     for k in ("title", "approach", "based_on_note"):
@@ -191,7 +194,7 @@ def probe_real_photo(api: Api, path: Path):
     return pb if r.status_code == 201 else None
 
 
-def plan_from_photo(api: Api, path: Path, tag: str, terms: list[str], exclude=None, show_analysis=False):
+def plan_from_photo(api: Api, path: Path, tag: str, terms: dict, exclude=None, show_analysis=False):
     r, dt_a, size = analyze_file(api, path)
     body = r.json() if r.status_code == 200 else None
     if show_analysis:
@@ -210,7 +213,7 @@ def plan_from_photo(api: Api, path: Path, tag: str, terms: list[str], exclude=No
     return pb, approved, dt_a
 
 
-def run_v5_plans(api: Api, path: Path, n: int, terms: list[str]) -> None:
+def run_v5_plans(api: Api, path: Path, n: int, terms: dict) -> None:
     print(f"\n== v5: aynı masayla art arda {n} plan ({path.name}) ==")
     plans = []
     for i in range(n):
@@ -251,7 +254,7 @@ def login(api: Api, args, role: str) -> Api:
     return api
 
 
-def run_v5_note(api: Api, base: str, args, path: Path, terms: list[str]) -> None:
+def run_v5_note(api: Api, base: str, args, path: Path, terms: dict) -> None:
     print(f"\n== v5.1: öğretmen notu ({path.name}) ==")
     t = login(Api(base), args, "teacher")
     ok(t.post("/teacher/notes", json={"student_id": "s_demo", "text": COLOR_NOTE}), 201)

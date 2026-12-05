@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from lib import oracle as o
-from lib.api import ok
+from lib.api import assert_error, ok
 
 pytestmark = pytest.mark.fresh
 
@@ -88,6 +88,10 @@ def test_gen_try_other_method(fresh, api_factory):
     assert alt["method_title"] == alt["title"]
     assert alt["method_version"] == 0
     assert alt["goal_id"] == first["goal_id"], "Başka yöntem aynı hedefte kalmalı"
+    # fba91cd: alternatifte bir kez daha "Başka yöntem dene" → 409, mevcut plan geçerli kalır
+    a3, ids3 = _gen(p)
+    assert_error(p.plan(a3["analysis_id"], ids3, exclude_method_id=alt["method_id"]), 409, "NO_ELIGIBLE_METHOD")
+    ok(p.attempt(alt["id"], outcome="independent"), 201)
 
 
 @pytest.mark.parametrize("prefix", ["safe_", "pair_", "open_"])
