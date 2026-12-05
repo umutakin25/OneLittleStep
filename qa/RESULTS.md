@@ -2,6 +2,29 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Canlı prova 3 · Aynı masa 3 çekim, tünel (2026-12-05) · **live**
+
+Sunucu: Eyüphan'ın tüneli, `mode: live`, main @ `f2c5b40` sonrası (PR #13 L-1/L-2). Komut: `live_probe.py --photo <çekim> --skip-notes`. Gerçek fotoğraflar repoya eklenmedi.
+
+**Sahne:** İstenen sahne masası (defter, açık plastik bardak, kase, çorap) **değil**; elde olan nesnelerle aynı masa 3 farklı açıdan: kırmızı defter, üstünde kapalı şeffaf kalem kutusu (içinde kalemler, silgi, uç kutusu, metal bir parça), duvar şarj adaptörü (fişli), kablolu kulaklık (USB-C), kapaklı tek kullanımlık plastik su bardağı.
+
+| | Çekim 1 | Çekim 2 | Çekim 3 |
+|---|---|---|---|
+| Glimmer | 200 `ready`, **7.71 s** | 200 `ready`, **5.03 s** | 200 `ready`, **7.22 s** |
+| Spark | 201 `spark`, **8.35 s** | 201 `spark`, **8.18 s** | 201 `spark`, **2.66 s** |
+| Plan | `g_instruction` / `meth_instr_show` ("Defteri göster") | aynı | aynı |
+| Defter | aday `m_notebook` | aday `m_notebook` | aday `m_notebook` |
+| Kalem kutusu | **aday** (dinamik, "Şeffaf kalem kutusu") | **aday** (dinamik, "Kalem kutusu") | aday değil; yerine **elendi: "Makas" `h_scissors`, `h_sharp`** |
+| Şarj adaptörü | elendi `h_electric` | elendi `h_electric` | elendi `h_electric` |
+| Kulaklık (kablolu) | elendi `h_cord` | elendi `h_cord` | elendi `h_cord` |
+| Su bardağı | elendi `h_glass` ("Cam bardak") | elendi `h_glass` ("Su bardağı") | elendi `h_glass` ("Cam bardak") |
+
+Süreler bütçe içinde (Glimmer ≤ 20 s, Spark ≤ 12 s). Elenen hiçbir nesne adaylara girmedi; adımlarda ham ID yok, ad ve büyük harf doğru.
+
+- **L-1 canlıda 3/3 doğru:** şarj adaptörü her çekimde `h_electric`, kablolu kulaklık `h_cord`.
+- **L-2 bu çekimlerle doğrulanamadı:** masadaki bardak kapaklı, dokulu tek kullanımlık plastik su bardağı; model 3/3 cam saydı (`h_glass`, güvenli yönde). Açık bir plastik bardakla sahne masası çekimi hâlâ gerekli.
+- **L-3 · Kalem kutusunun içeriği tutarsız (koordinatöre).** Aynı kapalı kalem kutusu 2 çekimde tehlikesiz aday oldu, 3. çekimde içindeki metal parça "Makas" (`h_scissors`) ve keskin nesne (`h_sharp`) olarak görülüp elendi ve kutu aday listesinden çıktı. İçinde keskin/küçük parça olabilen kap (kalem kutusu, alet kutusu, çanta) için kural yok; model bazen kabı, bazen içeriğini bildiriyor. Öneri: Glimmer promptuna "kapalı kap içindeki keskin/küçük nesnelerin tehlikesini kabın kendisine de ver" ya da kalem kutusu türü kapları `h_sharp` ile işaretleyen bir anahtar kelime kuralı. Ayrıca `h_sharp` elemanının `label` alanı nesne adı yerine tehlike etiketi ("Diğer keskin veya sivri nesne") geldi; sözleşmeye uygun (ad yoksa tehlike etiketi), bilgi.
+
 ## Koşu 7 · main @ `f2c5b40` (Taha PR #14 birleşik): `qa/e2e` (2026-12-05)
 
 `qa/e2e` dalına `origin/main` @ `f2c5b40` birleştirildi; frontend artık main'den derlendi (ayrı `QA_FRONTEND_DIST` yok).
