@@ -296,6 +296,14 @@ def test_known_cases_pair_no_alternative(parent):
     assert r.status_code == 409 and r.json()["error"]["code"] == "NO_ELIGIBLE_METHOD"
 
 
+def test_first_plan_no_eligible_pair_is_409(parent, monkeypatch):
+    """S-1: ilk planda (exclude_method_id: null) uygun çift yoksa 409 NO_ELIGIBLE_METHOD."""
+    import app.api as api_mod
+    monkeypatch.setattr(api_mod, "eligible_pairs", lambda *a, **k: [])
+    r = plan(parent, None, ["m_book"], exclude=None)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "NO_ELIGIBLE_METHOD"
+
+
 def test_adaptation_example_end_to_end(parent):
     seq = []
     for _ in range(3):

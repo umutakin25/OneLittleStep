@@ -62,6 +62,10 @@ def test_known_cases(mids, history, first, alternative):
 def test_no_eligible_pair_on_first_plan():
     """S-1: ilk planda hiç uygun çift yoksa API 409 NO_ELIGIBLE_METHOD döner (api.py: `if not pairs`).
     Katalogla API üzerinden üretilemediği için birim düzeyinde sınanır."""
+    # graspable etiketi olmayan sahte malzeme: hiçbir yöntemin yuvasını dolduramaz
+    mats = dict(CAT.materials)
+    mats["m_fake"] = {"id": "m_fake", "label": "Sahte", "tags": ["soft"], "phrase": "sahte", "phrase_acc": "sahteyi"}
+    assert eligible_pairs(CAT, ["m_fake"], STATES, exclude_method_id=None, mats=mats) == []
     # Hiçbir hedef profilde yoksa
     assert eligible_pairs(CAT, SAFE, {}) == []
     # Destek düzeyi hiçbir yönteme uymuyorsa
