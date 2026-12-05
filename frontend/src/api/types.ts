@@ -113,6 +113,8 @@ export interface Plan {
 
 export interface Attempt {
   id: string;
+  /** Denemenin ait olduğu öğrenci; öğretmen paneli "Son denemeler"i buna göre ayırır. */
+  student_id: string;
   plan_id: string;
   goal_id: string;
   goal_title: string;
@@ -125,8 +127,6 @@ export interface Attempt {
   summary: string | null;
   analysis_source: AnalysisSource;
   created_at: string;
-  /** Sözleşmede yok; sunucu eklerse öğretmen panelinde öğrenciye göre gruplamak için kullanılır. */
-  student_id?: string;
 }
 
 export interface Student {
