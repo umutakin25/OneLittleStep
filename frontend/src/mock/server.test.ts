@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { TransportRequest } from '../api/client';
 import { handle, MOCK_CODES, resetMockDb } from './server';
 import { capitalizeTr } from './selection';
+import { dynamicMaterial, safePhraseAcc } from './catalog';
 import { lowerTr, mockAnalyzeNote, weekStartIso } from './rules';
 
 type Body = Record<string, any>;
@@ -99,6 +100,7 @@ describe('fotoğraf önekleri', () => {
     ['image.jpg', 'ready', null, 3],
     ['scissors_1.jpg', 'ready', null, 3],
     ['pair_1.jpg', 'ready', null, 1],
+    ['open_1.jpg', 'ready', null, 2],
     ['unsafe_1.jpg', 'rejected', 'UNSAFE_OBJECT', 0],
     ['unknown_1.jpg', 'manual_required', 'UNKNOWN_OBJECT', 0],
     ['invalid_1.jpg', 'manual_required', 'INVALID_MODEL_OUTPUT', 0],
@@ -173,6 +175,35 @@ describe('bilinen durumlar ve uyarlama', () => {
       await record(p.id);
     }
     expect(seen).toEqual(['g_instruction/meth_instr_give', 'g_matching/meth_match_distractor', 'g_instruction/meth_instr_put_in']);
+  });
+
+  it('open_ dinamik adaylar ve excluded nesne adı', async () => {
+    const an = (await analyze('open_x.jpg')).body;
+    expect(an.status).toBe('ready');
+    expect(an.reason_code).toBeNull();
+    expect(an.candidates).toEqual([
+      { id: 'd_mock_1', label: 'Oyuncak dinozor' },
+      { id: 'd_mock_2', label: 'Tahta kaşık' },
+    ]);
+    expect(an.excluded).toEqual([{ id: 'size_small', label: 'Kalem' }]);
+  });
+
+  it('open_ boş geçmiş → g_instruction / meth_instr_give, alternatif meth_instr_show', async () => {
+    const an = (await analyze('open_x.jpg')).body;
+    const p = await plan(an);
+    expect(p.status).toBe(201);
+    expect([p.body.goal_id, p.body.method_id]).toEqual(['g_instruction', 'meth_instr_give']);
+    expect(p.body.materials).toEqual(an.candidates);
+    expect(p.body.steps).toEqual(['Masaya bir dinozor koyun ve çocuğun dikkatini çekin.', 'Elinizi uzatıp "dinozoru ver" deyin ve 5 saniye bekleyin.']);
+    expect((await plan(an, 'meth_instr_give')).body.method_id).toBe('meth_instr_show');
+  });
+
+  it('dinamik ID elle seçim yolunda 422, başka analizde 422', async () => {
+    const manual = await call('POST', '/parent/plans', { analysis_id: null, material_ids: ['d_mock_1'], confirmed: true, exclude_method_id: null });
+    expect(manual.status).toBe(422);
+    const safe = (await analyze('safe_x.jpg')).body;
+    const other = await call('POST', '/parent/plans', { analysis_id: safe.analysis_id, material_ids: ['d_mock_1'], confirmed: true, exclude_method_id: null });
+    expect(other.status).toBe(422);
   });
 
   it('elle seçim tek hedef → G_ONLY_ELIGIBLE, onaysız 422', async () => {
@@ -259,6 +290,14 @@ describe('yardımcılar', () => {
     expect(lowerTr('KENDİ YAPTI')).toBe('kendi yaptı');
     expect(mockAnalyzeNote('TEK BAŞINA YAPTI').outcome).toBe('independent');
     expect(mockAnalyzeNote('Yardım ettim ama istemedi').outcome).toBe('not_done');
+  });
+
+  it('dinamik malzeme: etiketler ve şüpheli belirtme hâli', () => {
+    expect(dynamicMaterial('d_x', { name: 'Çorap', phrase: 'çorap', phrase_acc: 'çorabı', graspable: true, kind: 'pair' }).tags).toEqual(['graspable', 'pair']);
+    expect(safePhraseAcc('kaşık', 'kaşığı')).toBe('kaşığı');
+    expect(safePhraseAcc('kaşık', '')).toBe('kaşık nesnesini');
+    expect(safePhraseAcc('kaşık', 'bardağı')).toBe('kaşık nesnesini');
+    expect(safePhraseAcc('top', 'topuuuuuu')).toBe('top nesnesini');
   });
 
   it('hafta Pazartesi 00:00 İstanbul', () => {

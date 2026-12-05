@@ -22,16 +22,18 @@ Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşme v3'ü 
 
 | Rol | Kod |
 |---|---|
-| Öğretmen | `ogretmen` |
-| Demo veli (Ayşe Hanım) | `246810` |
+| Öğretmen | `246810` |
+| Demo veli (Ayşe Hanım) | `135790` |
 | Davet kodu (`s_demo`, Deniz) | `DENIZ2026` |
+
+Bu kodlar `backend/.env.example` ile aynıdır; mock ve canlı (backend `APP_MODE=mock`) aynı kodlarla denenebilir.
 
 Kodları değiştirmek için `.env.local` dosyasına `VITE_MOCK_TEACHER_CODE`, `VITE_MOCK_PARENT_CODE` ve `VITE_MOCK_INVITE_CODE` yazın (bkz. `.env.example`).
 
 Kayıt bağlantısı: `http://localhost:5173/kayit?davet=DENIZ2026`
 
 **Mock test kancaları**
-- Fotoğraf dosya adı öneki: `safe_`, `scissors_`, `pair_`, `unsafe_`, `unknown_`, `invalid_`, `timeout_`. Önek yoksa `safe_` gibi davranır.
+- Fotoğraf dosya adı öneki: `safe_`, `scissors_`, `pair_`, `unsafe_`, `unknown_`, `invalid_`, `timeout_`, `open_` (v3.1: katalog dışı `d_mock_1` "Oyuncak dinozor" ve `d_mock_2` "Tahta kaşık"; "Kalem" güvenlik için dışarıda). Önek yoksa `safe_` gibi davranır.
 - Not analizi: "kendi", "tek başına" → `independent`; "gösterdim", "yardım" → `assisted`; "yapamadı", "istemedi" → `not_done`; hiçbiri → `unclear`.
 - `X-Test-Fault`: adres çubuğuna `?test_fault=spark_timeout` (ya da `spark_invalid`, `spark_unauthorized`) ekleyin. Değer o sekmede plan ve not isteklerine başlık olarak eklenir. Kaldırmak için `?test_fault=` kullanın.
 - Demo verisini sıfırlamak için Profil sayfasındaki "Demo verisini sıfırla" bağlantısını kullanın (yalnız mock modunda görünür).

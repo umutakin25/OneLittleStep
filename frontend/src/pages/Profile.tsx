@@ -1,3 +1,4 @@
+import { startTransition } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import { BottomNav } from '../components/Nav';
@@ -40,9 +41,13 @@ export default function ProfilePage() {
       } catch {
         /* oturum zaten kapanmış olabilir; yerel durumu yine temizle */
       }
-      session.clear();
-      clearAll();
-      navigate('/giris', { replace: true });
+      // Temizlik ve gezinme aynı geçişte: korumalı sayfa boş oturumla yeniden çizilip
+      // gereksiz bir yetki isteği (401) göndermesin.
+      startTransition(() => {
+        session.clear();
+        clearAll();
+        navigate('/giris', { replace: true });
+      });
     });
 
   const resetDemo = async () => {

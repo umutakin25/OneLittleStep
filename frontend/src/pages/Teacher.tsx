@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { ApiError } from '../api/client';
@@ -303,9 +303,12 @@ export default function TeacherPage() {
       } catch {
         /* yine de yerel durumu temizle */
       }
-      session.clear();
-      clearAll();
-      navigate('/giris', { replace: true });
+      // Temizlik ve gezinme aynı geçişte (bkz. Profile.tsx).
+      startTransition(() => {
+        session.clear();
+        clearAll();
+        navigate('/giris', { replace: true });
+      });
     });
 
   // Sözleşmedeki Attempt'te öğrenci alanı yok: tek öğrencide hepsi onun bloğunda,
