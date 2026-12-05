@@ -370,6 +370,8 @@ Hepsi demo örneğidir ve uzman incelemesinden geçmemiştir. Model yeni yöntem
 - Bu hedefte önceki deneme yoksa ya da son sonuç `unclear` ise `R_FIRST_TRY`.
 - Aksi halde son sonuca göre `R_PREV_*`.
 
+**Adım metni:** şablondaki `{material}` yerine `phrase`, `{material_acc}` yerine `phrase_acc` yazılır. Ardından cümledeki ilk harf Türkçeye uygun büyütülür (baştaki tırnak gibi işaretler atlanır, `i` → `İ`).
+
 Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu seçimin bu listede olduğunu doğrular.
 
 **Bilinen durumlar** (mock, demo velinin profili: iki hedef de önerilmiş, destek `modeling_allowed`):
@@ -532,7 +534,7 @@ Slotlar sırayla doldurulur. Her slota, `material_ids` sırasındaki ilk uygun v
 **Adım metni**
 - `{material}` yerine `phrase` (yalın hâl, "kitap") yazılır.
 - `{material_acc}` yerine `phrase_acc` (belirtme hâli, "kitabı") yazılır.
-- Cümlenin ilk harfini Türkçeye uygun büyüt: `i` → `İ`. Python'un `upper()` fonksiyonu bunu yanlış yapar.
+- Cümledeki ilk **harfi** Türkçeye uygun büyüt: `i` → `İ`. Python'un `upper()` fonksiyonu bunu yanlış yapar. Baştaki tırnak gibi işaretler atlanır, yani `"bardağı kaseye koy"` → `"Bardağı kaseye koy"`. Frontend mock'u ve QA oracle'ı da aynı kuralı uygular.
 
 **Diğer metinler**
 - Hedef gerekçesi `goal_reason_texts`, yöntem gerekçesi `reason_texts`, sonuç etiketi `outcome_labels`, gözlem etiketi `observation_codes` alanından gelir.

@@ -368,6 +368,8 @@ Hepsi demo örneğidir ve uzman incelemesinden geçmemiştir. Model yeni yöntem
 - Bu hedefte önceki deneme yoksa ya da son sonuç `unclear` ise `R_FIRST_TRY`.
 - Aksi halde son sonuca göre `R_PREV_*`.
 
+**Adım metni:** şablondaki `{material}` yerine `phrase`, `{material_acc}` yerine `phrase_acc` yazılır. Ardından cümledeki ilk harf Türkçeye uygun büyütülür (baştaki tırnak gibi işaretler atlanır, `i` → `İ`).
+
 Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu seçimin bu listede olduğunu doğrular.
 
 **Bilinen durumlar** (mock, demo velinin profili: iki hedef de önerilmiş, destek `modeling_allowed`):
