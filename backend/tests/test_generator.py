@@ -201,7 +201,7 @@ def test_first_reject_then_second_accepted(caplog):
     second = cl.calls[1]["messages"][1]["content"]
     assert second.endswith("Previous answer was rejected: material_not_confirmed. Fix it.")
     assert "gen_reject=material_not_confirmed" in caplog.text and "m_ball" not in caplog.text
-    assert cl.calls[0]["stage"] == "spark_generate" and cl.calls[0]["budget"] == 12.0
+    assert cl.calls[0]["stage"] == "spark_generate" and cl.calls[0]["budget"] == 16.0
 
 
 def test_two_rejects_give_none_and_fallback_template():
@@ -222,26 +222,48 @@ def test_invalid_json_is_retried():
     assert gen.generate_live(cl, CAT, ctx(), "rid").source == "spark"
 
 
-def test_total_budget_20s_gives_fallback():
+def _timed(t, seconds, resp):
+    def f(kw):
+        t[0] += seconds
+        return resp
+    return f
+
+
+def test_v52_budgets_16s_call_22s_total_retry_needs_6s():
     t = [0.0]
-
-    def clock():
-        return t[0]
-
-    def slow_reject(kw):
-        t[0] += 11.0
-        return act(goal_id="g_nope")
-
-    def slow_ok(kw):
-        t[0] += 11.0
-        return act()
-
-    cl = Client(slow_reject, slow_ok)
-    assert gen.generate_live(cl, CAT, ctx(), "rid", clock=clock) is None  # ikinci cevap 22. saniyede
-    assert cl.calls[1]["budget"] == pytest.approx(9.0)
+    clock = lambda: t[0]  # noqa: E731
+    # ilk ret 10. saniyede: 12 sn kaldı → ikinci çağrı kalan süreyle (12 sn) yapılır ve kabul edilir
+    cl = Client(_timed(t, 10.0, act(goal_id="g_nope")), _timed(t, 5.0, act()))
+    g = gen.generate_live(cl, CAT, ctx(), "rid", clock=clock)
+    assert g.source == "spark" and [c["budget"] for c in cl.calls] == [16.0, pytest.approx(12.0)]
+    # ilk ret 16. saniyede: tam 6 sn kaldı → ikinci çağrı yapılır (6 sn bütçeyle)
     t[0] = 0.0
-    cl = Client(lambda kw: (t.__setitem__(0, 19.5), act(goal_id="g_nope"))[1], act())
+    cl = Client(_timed(t, 16.0, act(goal_id="g_nope")), _timed(t, 3.0, act()))
+    assert gen.generate_live(cl, CAT, ctx(), "rid", clock=clock).source == "spark"
+    assert cl.calls[1]["budget"] == pytest.approx(6.0)
+    # ilk ret 16,5. saniyede: 5,5 sn kaldı → ikinci çağrı yok, fallback
+    t[0] = 0.0
+    cl = Client(_timed(t, 16.5, act(goal_id="g_nope")), act())
     assert gen.generate_live(cl, CAT, ctx(), "rid", clock=clock) is None and len(cl.calls) == 1
+    # ikinci cevap 22 saniyeyi aşarsa kabul edilmez
+    t[0] = 0.0
+    cl = Client(_timed(t, 10.0, act(goal_id="g_nope")), _timed(t, 12.5, act()))
+    assert gen.generate_live(cl, CAT, ctx(), "rid", clock=clock) is None and len(cl.calls) == 2
+
+
+def test_v52_slow_but_valid_first_answer_accepted():
+    """Canlıda 12 sn'yi aşan ama 16 sn içinde gelen cevaplar artık kabul edilir."""
+    t = [0.0]
+    cl = Client(_timed(t, 15.0, act()))
+    assert gen.generate_live(cl, CAT, ctx(), "rid", clock=lambda: t[0]).source == "spark"
+
+
+def test_client_caps_spark_generate_at_16s(tmp_path):
+    """İstemci: generator 16'dan büyük bütçe verse de spark_generate en fazla 16 sn bekler."""
+    from app.ai.client import OpenRouterClient
+    c = OpenRouterClient(make_settings(tmp_path))
+    assert c.budget_for("spark_generate") == 16.0 and c.budget_for("spark_note") == 12.0
+    c.close()
 
 
 def test_spark_input_and_prompt():

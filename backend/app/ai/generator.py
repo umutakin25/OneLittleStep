@@ -2,7 +2,7 @@
 
 Sunucu uygun hedefleri sıralı liste olarak verir; Spark listeden hedefi seçer ve etkinliği kendisi yazar.
 Sunucu çıktıyı denetler (`validate_generated`). Ret olursa Spark bir kez daha çağrılır; ikinci de geçmezse
-ya da toplam 20 saniye aşılırsa `fallback_templates.v1.json` kalıplarına düşülür.
+ya da toplam 22 saniye aşılırsa (v5.2) `fallback_templates.v1.json` kalıplarına düşülür.
 
 Spark'a çocuğun adı, fotoğraf ya da ham veli notu gitmez. Öğretmen notlarında öğrenci adı `[çocuk]` ile
 maskelenir. Log'a ret sebebi yalnız kod olarak yazılır (`gen_reject=banned_term`), metin yazılmaz.
@@ -27,9 +27,9 @@ from .vision import COLORS
 log = logging.getLogger("ols.http")
 
 APPROACHES = ("verbal", "model", "choice", "imitation", "play")
-CALL_BUDGET_S = 12.0  # tek Spark çağrısı
-TOTAL_BUDGET_S = 20.0  # iki deneme toplamı
-MIN_RETRY_S = 1.0  # kalan süre bundan azsa ikinci çağrı yapılmaz
+CALL_BUDGET_S = 16.0  # tek Spark çağrısı (v5.2, canlı ölçümden; önce 12)
+TOTAL_BUDGET_S = 22.0  # iki deneme toplamı (v5.2; önce 20)
+MIN_RETRY_S = 6.0  # v5.2: kalan süre bundan azsa ikinci çağrı yapılmaz, fallback'e düşülür
 TEMPERATURE = 0.7  # "Be creative": her plan için yeni etkinlik
 FALLBACK_DURATION = 5
 NOTE_LIMIT = 3
