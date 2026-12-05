@@ -2,6 +2,45 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Canlı prova 4 · v5 / v5.1, app.onelittlestep.app (2026-12-05) · **live**
+
+Sunucu: Eyüphan'ın canlı sunucusu `https://app.onelittlestep.app`, `health`: `mode: live`, `demo_mode: true`, main @ `78653d1` (#21, #22). Giriş `/auth/demo`. Komut: `tools/live_probe.py --photo … --pencil | --v5-plans 8 | --v5-note`. Masa: Canlı prova 3'teki gerçek masa (kırmızı defter, kapalı şeffaf kalem kutusu, kapaklı plastik su bardağı, şarj adaptörü, kulaklık); istenen sahne masası değil. Gerçek fotoğraflar repoya eklenmedi.
+
+**Canlı veritabanına yazılanlar:** demo veli (Ayşe Hanım/Deniz) adına 10 plan (8 tanesinin sonucu girildi, renk notu planına da `assisted`); Deniz'e 4 öğretmen notu (renk notu + 3 tarafsız not); Ela'ya davetle "Ela'nın Velisi (QA)" adlı veli ve 1 plan. Sahne öncesi Eyüphan'ın `.bak2` yedeğine dönülebilir.
+
+| Kontrol | Sonuç |
+|---|---|
+| **L-3b** kapalı kalem kutusu, 3 çekim | **3/3 aday** ("Şeffaf kalem kutusu", "Kalem kutusu" ×2, dinamik), elenmedi → geçti. Adaptör `h_electric`, kulaklık `h_cord` 3/3 elendi |
+| **8 plan**, aynı masa (her plana sırayla independent/assisted/not_done) | **8 farklı hedef** (matching, imitation, naming, turn_taking, joint_attention, concepts, sorting, counting) ≥ 4 ✔; **3 yaklaşım** (play 6, model 1, choice 1) ≥ 3 ✔ |
+| `source` dağılımı / süre (8 plan) | spark 7, fallback 1; plan 3.5–12.1 s (ort. 6.2 s); Glimmer 5.6–10.7 s |
+| Otomatik denetim (11 plan) | yasak terim, onaylanmamış malzeme, ham ID, link/emoji, masada olmayan renk **yok**; hepsi veliye hitap ediyor, 1–3 adım, `title` ≤ 50 |
+| **v5.1 renk notu → Deniz** | `g_attributes`, `based_on_note: true`, `goal_reason` "Öğretmeninizin notuna göre seçildi", "Kırmızı Renk Avı Oyunu": "\"Kırmızı olanı göster!\" deyin" (defter gerçekten kırmızı) → geçti |
+| **Ela (notu yok)** | `g_instruction`, `based_on_note: false` → geçti |
+| **Deniz, 3 tarafsız not sonra** (renk notu 4. sırada) | `g_matching`, `based_on_note: false` → geçti |
+| Glimmer `color` | Defter `kırmızı` (5/5 çekim); şeffaf kalem kutusu ve plastik bardak `null` (şeffaf, enumda yok: doğru) |
+
+**Not:** renk testi masasında rengi olan tek malzeme kırmızı defterdi; sözleşmedeki "farklı renkte iki malzeme" koşulu sağlanmadı. İki renkli malzemeli bir masayla (ör. kırmızı bardak + mavi kase) tekrar denenmeli.
+
+### Bulgular (tuhaf etkinlikler, koordinatöre)
+
+**V5-1 · Eşi olmayan malzemeyle "Aynısını bul".** `g_matching` iki farklı malzemeyle (sözleşme: "bir `pair` ya da 2 malzeme") seçilebiliyor, ama masada aynı iki nesne yok; etkinliğin doğru cevabı yok.
+- Spark, plan 1 "Eşini Bul Oyunu": *Kırmızı defteri gösterip "Aynısını bul!" deyin ve çocuğun defteri göstermesini bekleyin.* / *Kalem kutusunu gösterip "Aynısını bul!" deyin…*
+- Fallback `tpl_match_choice` "Hangisi aynı?" (defter + kalem kutusu): *Defteri işaret edip "Bunun aynısı hangisi?" diye sorun.*
+- Öneri: `g_matching` yalnız `pair` ya da aynı katalog ID'li iki malzeme varken uygun olsun; ya da "aynı" yerine "eşleştir/göster" kalıbı.
+
+**V5-2 · Fiziksel olarak olmayacak hamle: defteri kalem kutusuna koymak.** Spark nesne boyutunu bilmiyor.
+- Plan 6 "Kutuda mı Dışarıda mı?" (`g_concepts`): *Defteri kutunun içine koyup "İçinde!" deyin…*
+- Ela planı "Defteri Kutusuna Koyalım" (`g_instruction`): *Defteri uzatıp "Defteri kalem kutusuna koy" deyin…*
+- Kalem kutusu dinamik aday, `kind` muhtemelen `container`; boyut bilgisi yok. Öneri: Spark promptuna "büyük nesneyi küçük kabın içine koydurma" kuralı ya da Glimmer'dan göreli boyut.
+
+**V5-3 · Yaklaşım çeşitliliği zayıf: `play` baskın.** 11 planda 7 `play`, 2 `model`, 2 `choice` (fallback dahil); `verbal` ve `imitation` hiç yok. Ölçüt (≥ 3) sağlandı ama sınırda.
+
+**V5-4 · Fallback'ler ~12 s'de geldi.** İki fallback planı 12.10 s ve 12.11 s sürdü; bu `spark_timeout_s = 12` bütçesine denk, yani sebep büyük olasılıkla ret değil **süre aşımı**. Eyüphan sunucu logunda `gen_reject`/`gen_fallback` satırlarıyla doğrulayabilir. Sözleşmedeki "toplam süre 20 saniye" ile config'deki 12 s farkı koordinatöre bilgi.
+
+**V5-5 · Aynı bardak bazen cam, bazen plastik (L-2 devam).** 3.jpg'de "Cam bardak" `h_glass` elendi; aynı çekimin başka analizlerinde ve 4.jpg'de "Plastik bardak" `m_cup` aday oldu, 4.jpg'de aynı anda ayrıca "Cam veya kırılabilir nesne" `h_glass` elendi (tek bardak iki nesne sayılmış olabilir). Güvenli yönde; bilgi.
+
+**Küçük:** plan 8 "Bir İki Diye Sayalım" iki farklı nesneye vurma sayısıyla sayma yaptırıyor ("Kalem kutusuna iki kez vurup 'Bir, iki!'"), kabul edilebilir. Yasak terim, tehlikeli hamle, teşhis dili görülmedi.
+
 ## Koşu 10 · Sözleşme v5 / v5.1 (backend #22, frontend #21), main @ `78653d1`: `qa/v5` (2026-12-05)
 
 İlk hazırlık `main` @ `5b1b972` (yalnız dokümanlar) üzerinde yapıldı: o an backend v4'tü, `api` 197 geçti / 7 kaldı (yeni v5 testleri). Sonra `origin/main` @ `78653d1` birleştirildi: backend v5 + v5.1 (`bca56ae`, PR #22: Spark etkinlik yazar, 10 hedef, denetleyici, 15 fallback kalıbı, renk, L-3b), frontend v5 (`5518926`, PR #21), dokümanda `fba91cd` (mock `gen_` ikinci alternatif 409).
