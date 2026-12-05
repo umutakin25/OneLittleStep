@@ -1,6 +1,6 @@
 # OneLittleStep · QA
 
-Sözleşme v3'e dayalı, uygulamadan bağımsız kabul testleri. Komutlar Windows PowerShell içindir ve `qa/` dizininde çalıştırılır.
+Sözleşme v5.3'e (giriş v4) dayalı, uygulamadan bağımsız kabul testleri. Komutlar `qa/` dizininde çalıştırılır; Windows PowerShell ve macOS/Linux (zsh/bash) karşılıkları verilmiştir.
 
 ## İçerik
 
@@ -16,7 +16,7 @@ qa/
   e2e/ui.py              bütün arayüz seçicileri tek yerde
   fixtures/photos/       sabit sentetik test görselleri (gerçek fotoğraf değil)
   tools/make_photos.py   görselleri yeniden üretir (Pillow)
-  tools/live_probe.py    canlı prova (Glimmer + Spark süreleri)
+  tools/live_probe.py    canlı prova (Glimmer + Spark süreleri, v5 etkinlik denetimi, öğretmen notu, kalem kutusu)
   RESULTS.md             koşu sonuçları, bulgular
 ```
 
@@ -32,6 +32,8 @@ qa/
 | `safe_badtype.gif` | hatalı tür → 415 |
 | `safe_fake.jpg` | uzantısı JPEG, içeriği metin → 415 (gerçek çözme kontrolü) |
 | `safe_oversize.jpg` | 5 MiB üstü → 413 (dolgu sıfır, git'te küçük) |
+| `open_table.jpg` | `ready`, dinamik adaylar (`d_mock_1` "Oyuncak dinozor", `d_mock_2` "Tahta kaşık"), `excluded: size_small` "Kalem" (v3.1) |
+| `gen_table.jpg` | `safe_` adayları; plan Spark'ın sabit etkinliği (`gen_play` "İçine, dışına", alternatif `gen_imitation`) (v5) |
 
 Mock modda sonucu yalnız dosya adı öneki belirler. Görseller canlı model kalitesinin kanıtı değildir.
 
@@ -54,7 +56,22 @@ $env:QA_BACKEND_DIR="C:\yol\onelittlestep\backend"
 $env:QA_BACKEND_PYTHON="C:\yol\onelittlestep\backend\.venv\Scripts\python.exe"
 ```
 
-Testler `backend\.env` dosyasını kullanmaz: her sunucu `APP_MODE=mock`, geçici `SQLITE_PATH`, sabit kodlar (`246810` öğretmen, `135790` veli, `DENIZ2026` davet) ve yüksek hız sınırıyla açılır. Kodlar `$env:QA_TEACHER_CODE`, `$env:QA_PARENT_CODE`, `$env:QA_INVITE_CODE` ile değiştirilebilir.
+macOS/Linux:
+
+```bash
+cd qa
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
+```
+
+Testler `backend/.env` dosyasını kullanmaz. Her sunucu şu ayarlarla açılır: `APP_MODE=mock`, geçici `SQLITE_PATH`, `MAIL_MODE=console`, `DEMO_MODE=true`, `APP_PUBLIC_URL` = test sunucusunun adresi, yüksek hız sınırı.
+
+**Giriş (sözleşme v4):** sabit kodlar yok.
+- Yardımcı girişler `POST /auth/demo` ile yapılır (`{"account": "parent" | "teacher" | "admin"}`).
+- Mail kodu ve davet bağlantıları `GET /test/outbox`'tan okunur (yalnız mock).
+- Yeni veli, demo öğretmenin daveti kabul edilerek oluşturulur (`lib/api.py`: `register`, `new_parent`).
+- Demo hesapları: `ayse@demo.test` (veli, Deniz), `elif@demo.test` (öğretmen), `yonetici@demo.test` (yönetici). Diğer merkez: `diger@demo.test`, `diger-yonetici@demo.test`.
 
 ## Çalıştırma
 
@@ -96,9 +113,24 @@ Remove-Item Env:QA_BASE_URL
 
 Backend live modda, anahtar yalnız sunucu ortamında:
 
+Sunucuda `DEMO_MODE=true` olmalıdır (varsayılan giriş `--login demo`). Demo kapalıysa `--login email --email <veli> [--teacher-email <öğretmen>]` kullanılır: betik kodu ister, kodu gelen kutusundan yazarsınız.
+
 ```powershell
-python tools\live_probe.py --base http://127.0.0.1:8000 --parent-code <PARENT_CODE>
+# sentetik fotoğraflar + iki not (Glimmer, Spark süreleri)
+python tools\live_probe.py --base https://app.onelittlestep.app
+# gerçek fotoğraf: adaylar, renk, boyut, elenenler, tek plan
+python tools\live_probe.py --base https://app.onelittlestep.app --photo masa.jpg --skip-notes
+# v5: aynı masayla art arda 8 plan (hedef ≥ 4, yaklaşım ≥ 4, yasak terim, malzeme, hitap, V5-1 eşleştirme, V5-2 boyut)
+python tools\live_probe.py --base https://app.onelittlestep.app --photo masa.jpg --v5-plans 8
+# v5.1: öğretmen renk notu → Deniz true, Ela false, 3 not sonra false (kırmızı + mavi malzemeli masa)
+python tools\live_probe.py --base https://app.onelittlestep.app --photo renkli_masa.jpg --v5-note
+# L-3b: kapalı kalem kutusu aday olmalı
+python tools\live_probe.py --base https://app.onelittlestep.app --photo kalem_kutusu.jpg --pencil
 ```
+
+macOS/Linux: `.venv/bin/python tools/live_probe.py …` (aynı seçenekler).
+
+Betik canlı veritabanına yazar (planlar, sonuçlar, Deniz'e öğretmen notları, `--v5-note` ile Ela'ya "Ela'nın Velisi (QA)"). Sahne öncesi yedeğe dönülebilir.
 
 Çıktıdaki süreleri ve `source` / `analysis_source` işaretlerini `RESULTS.md` içinde "live" bölümüne yazın. Anahtar değerlerini rapora yazmayın.
 
@@ -115,7 +147,7 @@ git fetch origin
 git switch -c verify/integration origin/main
 git merge --no-ff origin/feat/backend
 git merge --no-ff origin/feat/frontend
-git checkout origin/qa/e2e -- qa
+git checkout origin/qa/v5 -- qa
 git commit -m "qa: entegrasyon için qa/ içeriği"
 git push -u origin verify/integration
 ```

@@ -99,6 +99,42 @@ def addresses_parent(step: str) -> bool:
     return bool(re.search(r"\w(?:y?[ıiuü]n|y?[ıiuü]nız)\b", tr_lower(step)))
 
 
+SIZE_RANK = {"small": 0, "medium": 1, "large": 2}
+INSIDE = re.compile(r"içine|içinde|içerisine|(?:kutu|kab|kase|sepet)\w*\s+koy")
+
+
+def _is_pair(m: dict) -> bool:
+    return m["id"].endswith("_pair") or tr_lower(m.get("label") or "").startswith("iki ")
+
+
+def audit_matching(pb: dict, approved: dict, low: str) -> list[str]:
+    """v5.3 / V5-1: eşleştirme ve "aynısı" yalnız pair ya da adı aynı iki malzemeyle."""
+    used = [approved.get(m["id"], m) for m in pb.get("materials", [])]
+    labels = [tr_lower((m.get("label") or "").strip()) for m in used]
+    same = any(_is_pair(m) for m in used) or len(labels) != len(set(labels))
+    if (pb.get("goal_id") == "g_matching" or re.search(r"(?<!\w)aynısı", low)) and not same:
+        return [f"V5-1: eşi olmayan malzemeyle eşleştirme/aynısı ({', '.join(labels)})"]
+    return []
+
+
+def audit_inside(pb: dict, approved: dict, low: str) -> list[str]:
+    """v5.3 / V5-2: "içine koy" yalnız kap ötekinden kesin büyükse. Boyut yoksa elle bakılsın diye işaretlenir."""
+    if not INSIDE.search(low):
+        return []
+    used = [approved.get(m["id"], m) for m in pb.get("materials", [])]
+    sizes = {m.get("label"): m.get("size") for m in used}
+    ranks = [SIZE_RANK.get(v) for v in sizes.values()]
+    if len(used) >= 2 and all(r is not None for r in ranks):
+        if max(ranks) == min(ranks):
+            return [f"V5-2: içine koyma ama boyutlar eşit {sizes}"]
+        return []
+    labels = {tr_lower(l or "") for l in sizes}
+    if any("kalem kutu" in l or "kalemlik" in l for l in labels) and any(
+            k in l for l in labels for k in ("defter", "kitap", "kase", "bardak")):
+        return [f"V5-2: büyük nesne kalem kutusuna konuyor olabilir {sizes}"]
+    return [f"elle bak (V5-2): içine koyma var, boyut bilinmiyor {sizes}"]
+
+
 def audit_plan(pb: dict, approved: dict, terms: dict) -> list[str]:
     """v5 sunucu denetiminin dışarıdan kontrolü; bulunan sorunları döner."""
     issues = []
@@ -131,6 +167,7 @@ def audit_plan(pb: dict, approved: dict, terms: dict) -> list[str]:
     if re.search(r"https?://|www\.|@|[<{]", text) or EMOJI.search(text):
         issues.append("link/e-posta/<,{/emoji")
     low = tr_lower(text)
+    issues += audit_matching(pb, approved, low) + audit_inside(pb, approved, low)
     have = {tr_lower(c) for c in (m.get("color") for m in approved.values()) if c}
     for c in COLORS:
         if re.search(rf"(?<!\w){c}", low) and c not in have:
@@ -155,7 +192,7 @@ def print_analysis(name: str, r, dt: float, size: int) -> dict | None:
         return None
     for m in body.get("candidates", []):
         kind = "dinamik" if m["id"].startswith("d_") else "katalog"
-        print(f"  aday   : {m.get('label')!r:28} id={m['id']} renk={m.get('color', '(alan yok)')} ({kind})")
+        print(f"  aday   : {m.get('label')!r:28} id={m['id']} renk={m.get('color', '(alan yok)')} boyut={m.get('size', '-')} ({kind})")
     for e in body.get("excluded", []):
         print(f"  elenen : {e.get('label')!r:28} sebep={e.get('id')}")
     excluded_labels = {(e.get("label") or "").lower() for e in body.get("excluded", [])}
@@ -232,7 +269,7 @@ def run_v5_plans(api: Api, path: Path, n: int, terms: dict) -> None:
     print("\n-- özet --")
     print(f"plan sayısı={len(plans)}/{n}")
     print(f"hedefler ({len(goals)} farklı, en az 4 olmalı): {dict(goals)} → {'OK' if len(goals) >= 4 else 'EKSİK'}")
-    print(f"yaklaşımlar ({len(apps)} farklı, en az 3 olmalı): {dict(apps)} → {'OK' if len(apps) >= 3 else 'EKSİK'}")
+    print(f"yaklaşımlar ({len(apps)} farklı, v5.3: en az 4 olmalı): {dict(apps)} → {'OK' if len(apps) >= 4 else 'EKSİK'}")
     print(f"source dağılımı: {dict(srcs)}")
     if dts:
         print(f"plan süreleri: min={min(dts):.1f}s ort={sum(dts) / len(dts):.1f}s max={max(dts):.1f}s")
@@ -262,6 +299,8 @@ def run_v5_note(api: Api, base: str, args, path: Path, terms: dict) -> None:
     pb, approved, _ = plan_from_photo(api, path, "Deniz + renk notu", terms, show_analysis=True)
     if pb:
         colors = {m.get("color") for m in approved.values() if m.get("color")}
+        if len(colors) < 2:
+            print(f"  UYARI: adaylarda {len(colors)} renk var; sözleşme farklı renkte en az iki malzeme istiyor (ör. kırmızı + mavi)")
         low = tr_lower(" ".join(pb["steps"]))
         used_colors = [c for c in colors if tr_lower(c) in low]
         print(f"  beklenen: based_on_note=true, renk hedefi (g_attributes) → based_on_note={pb.get('based_on_note')} "
