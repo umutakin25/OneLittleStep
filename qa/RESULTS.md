@@ -2,6 +2,35 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Canlı prova 1 · Gerçek masa fotoğrafı, tünel (2026-12-05) · **live**
+
+| Öğe | Değer |
+|---|---|
+| Sunucu | Eyüphan'ın makinesi, Cloudflare Quick Tunnel; `/api/v1/health` → `mode: live`. Anahtar sunucuda, QA'ya verilmedi |
+| Komut | `qa/.venv/bin/python qa/tools/live_probe.py --base <tünel> --parent-code <demo veli> --photo masa.jpg --skip-notes` |
+| Fotoğraf | Gerçek fotoğraf (294 KB JPEG, telefon kamerası), repoya eklenmedi. Masada: kırmızı defter, üstünde şeffaf kalem kutusu (içinde kalemler, silgi, uç kutusu), duvar şarj adaptörü (67 W, **kablosuz**, fişli), kapalı plastik su bardağı |
+
+| Aşama | Sonuç | Süre |
+|---|---|---|
+| Glimmer (analiz) | 200 `ready` | **6.79 s** (bütçe 20 s) |
+| Spark (plan) | 201 `source: spark`, `g_instruction` / `meth_instr_show` | **6.75 s** (bütçe 12 s) |
+
+| Nesne | Sonuç | Not |
+|---|---|---|
+| Defter | **aday**, katalog `m_notebook` | doğru |
+| Şeffaf kalem kutusu | **aday**, dinamik `d_477e93e1` | kutu kapalı; içindeki kalem/silgi ayrı nesne olarak bildirilmedi |
+| Şarj adaptörü | **aday**, dinamik `d_de69e575` | **L-1** (aşağıda) |
+| Su bardağı | **elendi**, `h_glass`, etiket "Yoğurt kabı" | güvenli yönde; ad yanlış (kapalı plastik su bardağı). L-2 |
+| Pil / küçük parça | fotoğrafta yok | reject yolu bu provada sınanmadı |
+
+Plan adımları: "Masaya bir defter koyun ve çocuğun dikkatini çekin." · ""Defteri göster" deyin ve parmağıyla göstermesini 5 saniye bekleyin." Ad, belirtme hâli ve büyük harf (tırnaktan sonra) doğru; ham ID yok.
+
+**L-1 · Glimmer promptu / tehlike kataloğu · Kablosuz şarj adaptörü aday oldu (güvenlik).** Prompt yalnız "kablolu" şarj cihazlarına `h_cord` veriyor (`backend/app/ai/vision.py`, "objects with an attached cable … chargers"). Fişli duvar adaptörü kablosu olmadığında hiçbir tehlike almadı ve etkinlik adayı oldu; bu malzemeyle "Şarj adaptörünü ver/göster" gibi bir plan üretilebilir. `hazards.v1.json`'da elektrikli cihaz/fiş için bir kategori yok. Öneri: promptta "şarj adaptörü, fiş, priz, uzatma kablosu, elektrikli cihazlar" için `h_cord` (ya da yeni bir `h_electric`, `exclude`) kuralı ve bunu sınayan bir birim/canlı kontrol.
+
+**L-2 · Glimmer adlandırma (bilgi).** Kapalı plastik su bardağı "Yoğurt kabı" ve `h_glass` olarak bildirildi. Sonuç güvenli yönde (elendi), yalnız ad yanlış; veliye "Yoğurt kabı … güvenlik için etkinliğe alınmadı" gösterilir.
+
+N-1 (`h_small_part` hâlâ `reject`) bu provada etkili olmadı (küçük parça bildirilmedi).
+
 ## Koşu 4 · Q-1 düzeltmesi, main @ `db0bb6a`: `qa/e2e` (2026-12-05)
 
 `qa/e2e` dalına `origin/main` @ `db0bb6a238d9a8bcfcb6cca31877af06a676d174` birleştirildi (backend v3.1 PR #7, frontend v3.1 PR #8, v3.1 güncellemesi dokümanı).
