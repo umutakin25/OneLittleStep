@@ -92,6 +92,7 @@ python -m pytest -q
 - `tests/test_rules.py`: uygunluk, deterministik seçim, "Bilinen durumlar" ve "Uyarlama örneği", Spark plan doğrulaması.
 - `tests/test_masking.py`: not maskeleme (büyük/küçük harf, Türkçe İ/ı, ekler: "Deniz'in", "Denizle", "DENİZ'İN").
 - `tests/test_api.py`: mock modda bütün uç noktalar, hata gövdeleri, yetki, idempotency, eşzamanlı kayıt, fotoğraf doğrulama.
+- `tests/test_vision.py`: v3.1 Glimmer kuralları (6 adım), ad doğrulaması, `phrase_acc` yedeği, `open_` mock öneki.
 - `tests/test_live_paths.py`: canlı mod mantığı sahte bir OpenRouter istemcisiyle (dış ağ yok).
 
 ## Canlı model doğrulama
@@ -135,4 +136,6 @@ content/         sürümlü demo katalog (uzman incelemesinden geçmemiştir)
 - `week_report.by_goal` katalogdaki bütün hedefleri (sıfır olsa da) katalog sırasıyla içerir. `last_activity_at` öğrencinin en son deneme zamanıdır (yoksa `null`).
 - Ön tanıma veli başınadır. Öğretmen panelindeki `Student.profile`, o öğrencinin en son tamamlanan profilidir.
 - Plan `materials` alanı adımlarda kullanılan malzemelerdir (fazla seçilen malzemeler yok sayılır).
-- Glimmer çıktısındaki `unknown` alanı boolean'dır. Boyutu değerlendirilemeyen nesneler için modelden `h_small_part` istenir; bu `reject` grubunda olduğundan analiz `rejected`/`UNSAFE_OBJECT` olur.
+- Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır.
+- `excluded` etiketinde nesne adı yalnız ad doğrulamasından geçerse gösterilir; geçmezse tehlike etiketi ya da "Küçük nesne" / "Boyutu belirsiz nesne" yazılır.
+- Eski veritabanlarına yeni sütunlar başlangıçta otomatik eklenir (`app/db.py::migrate`).

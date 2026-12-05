@@ -53,24 +53,19 @@ def probe_models() -> int:
     client = OpenRouterClient(s)
     rc = 0
     try:
-        import base64
-
         jpeg = prepare_photo(_synthetic_photo())
-        url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
-        from .ai.vision import _system_prompt
+        from .ai.vision import glimmer_messages
 
         t0 = time.perf_counter()
         try:
             raw = client.chat_json(
-                stage="probe_glimmer", model=s.glimmer_model,
-                messages=[{"role": "system", "content": _system_prompt(cat)},
-                          {"role": "user", "content": [{"type": "text", "text": "Analyze this photo."},
-                                                       {"type": "image_url", "image_url": {"url": url}}]}],
+                stage="probe_glimmer", model=s.glimmer_model, messages=glimmer_messages(cat, jpeg),
                 schema_name="glimmer_objects", schema=glimmer_schema(cat), api_key=s.glimmer_api_key,
             )
             res = decide_analysis(cat, GlimmerOutput.model_validate(raw))
             print(f"GLIMMER {s.glimmer_model}: {time.perf_counter() - t0:.2f}s status={res.status} "
-                  f"reason={res.reason_code} candidates={res.candidate_ids}")
+                  f"reason={res.reason_code} objects={len(raw.get('objects', []))} candidates={len(res.candidate_ids)} "
+                  f"excluded={len(res.excluded)}")
         except (ModelError, Exception) as e:  # noqa: BLE001
             rc = 1
             print(f"GLIMMER {s.glimmer_model}: {time.perf_counter() - t0:.2f}s HATA {getattr(e, 'kind', type(e).__name__)}")
