@@ -27,30 +27,52 @@ def gallery_input(page: Page):
 
 
 # ---------------------------------------------------------------- giriş / kayıt
-def login_parent_ui(page: Page, base: str, code: str) -> None:
+DEMO_EMAILS = {"admin": "yonetici@demo.test", "teacher": "elif@demo.test", "parent": "ayse@demo.test"}
+HOME = {"admin": "/yonetim", "teacher": "/ogretmen", "parent": "/ebeveyn"}
+
+
+def outbox_code(page: Page, base: str, email: str) -> str:
+    mails = page.context.request.get(base + API + "/test/outbox").json()["mails"]
+    codes = [m for m in mails if m["to"] == email and m.get("code")]
+    assert codes, f"outbox'ta {email} için kod yok"
+    return max(codes, key=lambda m: m["created_at"])["code"]
+
+
+def login_email_ui(page: Page, base: str, email: str, home: str) -> None:
+    """v4 giriş ekranı: e-posta → "Kod gönder" → kod (outbox'tan) → "Giriş yap"."""
     page.goto(base + "/giris")
-    page.get_by_role("tab", name="Veli").or_(btn(page, "^Veli$")).first.click()
-    page.get_by_label(re.compile("Giriş kodu", re.I)).fill(code)
-    btn(page, "Giriş yap").click()
-    expect(page).to_have_url(re.compile(r"/ebeveyn$"))
+    page.get_by_label(re.compile("E-posta adresiniz", re.I)).fill(email)
+    btn(page, "Kod gönder").click()
+    expect(page.get_by_text("Bu adres kayıtlıysa 6 haneli bir kod gönderdik", exact=False)).to_be_visible()
+    code_box = page.locator('input[autocomplete="one-time-code"]')
+    expect(code_box).to_be_visible()
+    code_box.fill(outbox_code(page, base, email))
+    btn(page, "^Giriş yap$").click()
+    expect(page).to_have_url(re.compile(re.escape(home) + r"$"))
 
 
-def login_teacher_ui(page: Page, base: str, code: str) -> None:
-    page.goto(base + "/giris")
-    page.get_by_role("tab", name="Öğretmen").or_(btn(page, "^Öğretmen$")).first.click()
-    page.get_by_label(re.compile("erişim kodu|giriş kodu", re.I)).fill(code)
-    btn(page, "Giriş yap").click()
-    expect(page).to_have_url(re.compile(r"/ogretmen$"))
+def login_parent_ui(page: Page, base: str) -> None:
+    login_email_ui(page, base, DEMO_EMAILS["parent"], HOME["parent"])
 
 
-def login_api(page: Page, base: str, role: str, code: str) -> None:
-    """Hızlı giriş: aynı tarayıcı bağlamının çerezini API ile al."""
-    r = page.context.request.post(base + API + "/session", data={"role": role, "access_code": code})
+def login_teacher_ui(page: Page, base: str) -> None:
+    login_email_ui(page, base, DEMO_EMAILS["teacher"], HOME["teacher"])
+
+
+def login_api(page: Page, base: str, role: str) -> None:
+    """Hızlı giriş (v4 demo hesabı): aynı tarayıcı bağlamının çerezini API ile al."""
+    r = page.context.request.post(base + API + "/auth/demo", data={"account": role})
     assert r.ok, r.text()
 
 
-def invite_field(page: Page):
-    return page.get_by_label(re.compile("Davet kodu", re.I))
+def accept_confirm(page: Page, name: str) -> None:
+    """Onay penceresi: window.confirm ya da <dialog> içindeki düğme."""
+    page.once("dialog", lambda d: d.accept())
+    dlg = page.get_by_role("dialog")
+    try:
+        dlg.get_by_role("button", name=re.compile(name, re.I)).click(timeout=2000)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- ön tanıma

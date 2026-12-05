@@ -74,6 +74,11 @@ class Server:
                 "RATE_LIMIT_PER_MIN": "100000",
                 "FRONTEND_DIST": frontend_dist or "",
                 "OPENROUTER_API_KEY": "",
+                # v4: mail outbox'a, demo girişi açık (yardımcı girişler için), davet bağlantısı kökü
+                "MAIL_MODE": "console",
+                "DEMO_MODE": "true",
+                "APP_PUBLIC_URL": self.base_url,
+                "RESEND_API_KEY": "",
                 "PYTHONUNBUFFERED": "1",
             }
         )

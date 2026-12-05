@@ -2,7 +2,7 @@
 
 - Öğretmen paneli iki öğrenci döndürür (`s_demo` Deniz, `s_demo2` Ela); başka öğretmenin `s_other` öğrencisi görünmez.
 - Her Attempt `student_id` taşır.
-- `INVITE_CODE_2` (mock: ELA2026) ile kaydolan velinin denemesi `student_id: s_demo2` olur ve
+- Ela'ya öğretmen davetiyle (v4) kaydolan velinin denemesi `student_id: s_demo2` olur ve
   Ayşe Hanım'ın (demo veli, s_demo) `GET /parent/attempts` listesinde görünmez; tersi de geçerli.
 """
 from __future__ import annotations
@@ -10,14 +10,13 @@ from __future__ import annotations
 import pytest
 
 from lib.api import Api, answers_with, demo_student, ok
-from lib.server import env_code
 
 pytestmark = pytest.mark.fresh
 
 
 def _ela_parent(base_url: str) -> Api:
     api = Api(base_url)
-    ok(api.register("Ela'nın Velisi", invite=env_code("INVITE_CODE_2")), 201)
+    ok(api.register("Ela'nın Velisi", student_id="s_demo2"), 201)
     ok(api.submit_onboarding(answers_with()))
     return api
 
@@ -30,7 +29,7 @@ def test_dashboard_lists_two_students_not_other(fresh, api_factory):
     assert "s_other" not in ids
     ela = next(s for s in d["students"] if s["id"] == "s_demo2")
     assert ela["label"] == "Ela"
-    assert ela["invite_code"] == env_code("INVITE_CODE_2")
+    assert ela["parents"] == [], "seed: Ela'nın velisi yok"
     assert ela["week_report"]["total"] == 0
     assert all(a["student_id"] in ("s_demo", "s_demo2") for a in d["attempts"])
     assert not any(a["student_id"] == "s_other" for a in d["attempts"])

@@ -8,15 +8,11 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from lib import oracle as o
-from lib.server import env_code
 
 from . import ui
 
 pytestmark = [pytest.mark.e2e, pytest.mark.fresh]
 
-PARENT_CODE = env_code("PARENT_CODE")
-TEACHER_CODE = env_code("TEACHER_CODE")
-INVITE = env_code("INVITE_CODE")
 
 
 def _attempt_posts(page: Page):
@@ -26,54 +22,23 @@ def _attempt_posts(page: Page):
 
 
 # ---------------------------------------------------------------- kayıt ve ön tanıma
-def test_qr_link_prefills_invite_and_registers(parent_page: Page, base):
-    p = parent_page
-    p.goto(f"{base}/kayit?davet={INVITE}")
-    expect(ui.invite_field(p)).to_have_value(INVITE)
-    p.get_by_label(re.compile("Adınız", re.I)).fill("Playwright Veli")
-    ui.btn(p, "Kaydol").click()
-    card = p.get_by_text(re.compile(r"yedek giriş kodunuz: \d{6}"))
-    expect(card).to_be_visible()
-    code = re.search(r"\d{6}", card.inner_text()).group(0)
-    expect(p.get_by_text("Bu cihazda oturumunuz açık kalacak", exact=False)).to_be_visible()
-    ui.btn(p, "Devam et").click()
-    expect(p).to_have_url(re.compile(r"/tanisma$"))
-    ui.complete_onboarding_ui(p)
-    expect(p.get_by_text("Bu bir değerlendirme değildir", exact=False)).to_be_visible()
-    body = o.tr_lower(p.locator("body").inner_text())
-    for w in o.FORBIDDEN_WORDS:
-        assert w not in body
-    ui.btn(p, "Ana sayfaya geç").click()
-    expect(p).to_have_url(re.compile(r"/ebeveyn$"))
-    # çıkış ve yedek kodla giriş
-    p.goto(base + "/ebeveyn/profil")
-    ui.btn(p, "Çıkış").click()
-    expect(p).to_have_url(re.compile(r"/giris$"))
-    ui.login_parent_ui(p, base, code)
-
-
-def test_manual_invite_starts_empty_and_wrong_code_error(parent_page: Page, base):
-    p = parent_page
-    p.goto(base + "/kayit")
-    expect(ui.invite_field(p)).to_have_value("")
-    ui.invite_field(p).fill("YANLIS")
-    p.get_by_label(re.compile("Adınız", re.I)).fill("X")
-    ui.btn(p, "Kaydol").click()
-    expect(p.get_by_role("alert").or_(p.get_by_text(re.compile("davet", re.I))).first).to_be_visible()
-    expect(p).to_have_url(re.compile(r"/kayit"))
-
-
 def test_unonboarded_parent_redirected_to_tanisma(parent_page: Page, base):
-    p = parent_page
-    r = p.context.request.post(base + "/api/v1/parent/register", data={"invite_code": INVITE, "parent_name": "Yarım"})
+    from lib.api import Api, ok, token_from_link, unique_email
+
+    t = Api(base).login_teacher()
+    try:
+        link = ok(t.invite_parent("s_demo2", unique_email("yarim")), 201)["link"]
+    finally:
+        t.close()
+    r = parent_page.context.request.post(base + "/api/v1/invites/" + token_from_link(link) + "/accept", data={"name": "Yarım"})
     assert r.status == 201
-    p.goto(base + "/ebeveyn")
-    expect(p).to_have_url(re.compile(r"/tanisma"))
+    parent_page.goto(base + "/ebeveyn")
+    expect(parent_page).to_have_url(re.compile(r"/tanisma"))
 
 
 def test_camera_and_gallery_inputs(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     cam = ui.camera_input(p)
     gal = ui.gallery_input(p)
@@ -89,8 +54,8 @@ def test_camera_and_gallery_inputs(parent_page: Page, base):
 # ---------------------------------------------------------------- temel akış (iki yol)
 def test_main_flow_button_path(parent_page: Page, teacher_page: Page, base):
     p, t = parent_page, teacher_page
-    ui.login_parent_ui(p, base, PARENT_CODE)
-    ui.login_teacher_ui(t, base, TEACHER_CODE)
+    ui.login_parent_ui(p, base)
+    ui.login_teacher_ui(t, base)
     expect(ui.student_block(t, "s_demo").get_by_text("Henüz deneme yok")).to_be_visible()
 
     posts = _attempt_posts(p)
@@ -133,7 +98,7 @@ def test_main_flow_note_path_with_voice(browser, base, teacher_page: Page):
     requests = []
     p.on("request", lambda r: requests.append(r))
     try:
-        ui.login_api(p, base, "parent", PARENT_CODE)
+        ui.login_api(p, base, "parent")
         p.goto(base + "/ebeveyn")
         ui.upload(p, "safe_table.png", via="gallery")
         ui.find_materials(p)
@@ -165,7 +130,7 @@ def test_main_flow_note_path_with_voice(browser, base, teacher_page: Page):
             if "multipart" in ct:
                 assert r.url.endswith("/parent/analyses"), r.url
 
-        ui.login_teacher_ui(teacher_page, base, TEACHER_CODE)
+        ui.login_teacher_ui(teacher_page, base)
         expect(teacher_page.get_by_text("Gösterme gerekti").first).to_be_visible()
     finally:
         ctx.close()
@@ -179,7 +144,7 @@ def _mobile():
 
 def test_note_fault_shows_unclear(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.route("**/api/v1/parent/attempts", lambda route: route.continue_(headers={**route.request.headers, "x-test-fault": "spark_timeout"}))
     p.goto(base + "/ebeveyn")
     ui.upload(p, "safe_")
@@ -205,7 +170,7 @@ def test_note_fault_shows_unclear(parent_page: Page, base):
 )
 def test_risky_photo_then_manual(parent_page: Page, base, prefix, message):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     ui.upload(p, prefix)
     ui.find_materials(p)
@@ -224,7 +189,7 @@ def test_risky_photo_then_manual(parent_page: Page, base, prefix, message):
 
 def test_manual_selection_from_photo_page(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn/fotograf")
     ui.btn(p, "Malzemeyi elle seç").click()
     expect(p.get_by_text("Malzemeleri seç").first).to_be_visible()
@@ -241,7 +206,7 @@ def test_wrong_recognition_switch_to_catalog(parent_page: Page, base):
     plan `analysis_id: null` ve katalog ID'leriyle istenir. Elle yolda ve plan sonrasında bağlantı yok."""
     p = parent_page
     link = p.get_by_text("Yanlış mı tanındı? Listeden seç")
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     ui.upload(p, "open_")
     ui.find_materials(p)
@@ -266,7 +231,7 @@ def test_wrong_recognition_switch_to_catalog(parent_page: Page, base):
 
 def test_scissors_excluded_notice(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     ui.upload(p, "scissors_")
     ui.find_materials(p)
@@ -278,7 +243,7 @@ def test_wrong_type_and_size_errors(parent_page: Page, base):
     """GIF → 415. Büyük dosya: istemci çözebildiği >5 MiB fotoğrafı küçültür (tasarım gereği),
     bu yüzden çözülemeyen 5 MiB üstü bir dosya ile 413 yolu denenir."""
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     files = [
         str(ui.photo_path("safe_badtype.gif")),
         {"name": "safe_huge.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff" + b"x" * (5 * 1024 * 1024 + 10)},
@@ -295,7 +260,7 @@ def test_wrong_type_and_size_errors(parent_page: Page, base):
 
 def test_oversize_decodable_photo_is_shrunk_client_side(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn/fotograf")
     with p.expect_response(lambda r: r.url.endswith("/parent/analyses")) as resp:
         ui.gallery_input(p).set_input_files(str(ui.photo_path("safe_oversize.jpg")))
@@ -307,7 +272,7 @@ def test_oversize_decodable_photo_is_shrunk_client_side(parent_page: Page, base)
 # ---------------------------------------------------------------- uyarlama ve alternatif
 def test_alternative_none_keeps_plan(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     # bu hafta g_instruction'da 1 deneme (API ile)
     req = p.context.request
     a = req.post(base + "/api/v1/parent/analyses", multipart={"photo": {"name": "safe_a.jpg", "mimeType": "image/jpeg", "buffer": open(str(ui.photo_path("safe_")), "rb").read()}}).json()
@@ -328,7 +293,7 @@ def test_alternative_none_keeps_plan(parent_page: Page, base):
 
 def test_alternative_same_goal(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     ui.upload(p, "safe_")
     ui.find_materials(p)
@@ -348,7 +313,7 @@ def test_open_recognition_dynamic_names(parent_page: Page, base):
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     ui.upload(p, "open_")
     with p.expect_response(lambda r: r.url.endswith("/parent/analyses")) as an:
@@ -388,7 +353,7 @@ def test_open_recognition_dynamic_names(parent_page: Page, base):
 
 def test_double_click_single_attempt(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     posts = _attempt_posts(p)
     p.goto(base + "/ebeveyn")
     ui.upload(p, "safe_")
@@ -409,7 +374,7 @@ def test_teacher_student_blocks_separate_attempts(teacher_page: Page, base):
     deniz_p = Api(base).login_demo_parent()
     ela_p = Api(base)
     try:
-        ok(ela_p.register("Ela'nın Velisi", invite=env_code("INVITE_CODE_2")), 201)
+        ok(ela_p.register("Ela'nın Velisi", student_id="s_demo2"), 201)
         ok(ela_p.submit_onboarding(answers_with()))
         ok(deniz_p.attempt(deniz_p.photo_plan("safe_")["id"], outcome="assisted"), 201)
         ok(ela_p.attempt(ela_p.photo_plan("pair_")["id"], outcome="independent"), 201)
@@ -418,7 +383,7 @@ def test_teacher_student_blocks_separate_attempts(teacher_page: Page, base):
         ela_p.close()
 
     t = teacher_page
-    ui.login_teacher_ui(t, base, TEACHER_CODE)
+    ui.login_teacher_ui(t, base)
     deniz, ela = ui.student_block(t, "s_demo"), ui.student_block(t, "s_demo2")
     expect(deniz.get_by_role("heading", name="Deniz")).to_be_visible()
     expect(ela.get_by_role("heading", name="Ela")).to_be_visible()
@@ -433,19 +398,15 @@ def test_teacher_student_blocks_separate_attempts(teacher_page: Page, base):
     expect(t.get_by_text("Ece")).to_have_count(0)  # başka öğretmenin öğrencisi
 
 
-def test_teacher_invite_qr_and_note(teacher_page: Page, parent_page: Page, base):
+def test_teacher_note_reaches_parent(teacher_page: Page, parent_page: Page, base):
     t, p = teacher_page, parent_page
-    ui.login_teacher_ui(t, base, TEACHER_CODE)
+    ui.login_teacher_ui(t, base)
     deniz = ui.student_block(t, "s_demo")
-    ui.btn(deniz, "Davet").click()
-    expect(t.get_by_text(INVITE).first).to_be_visible()
-    expect(t.locator("canvas, svg, img").first).to_be_visible()
-    t.keyboard.press("Escape")
     text = "Playwright öğretmen notu"
-    deniz.get_by_role("textbox").fill(text)
+    deniz.locator("textarea").fill(text)
     ui.btn(deniz, "^Gönder$").click()
     expect(t.get_by_text(text).first).to_be_visible()
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     expect(p.get_by_text("Öğretmeninden not")).to_be_visible()
     expect(p.get_by_text(text)).to_be_visible()
@@ -454,7 +415,7 @@ def test_teacher_invite_qr_and_note(teacher_page: Page, parent_page: Page, base)
 # ---------------------------------------------------------------- oturum ve PWA
 def test_expired_session_returns_to_login(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     expect(p.get_by_text("Merhaba", exact=False).first).to_be_visible()
     p.context.clear_cookies()
@@ -464,7 +425,7 @@ def test_expired_session_returns_to_login(parent_page: Page, base):
 
 def test_service_worker_cache_has_no_api_data(parent_page: Page, base):
     p = parent_page
-    ui.login_api(p, base, "parent", PARENT_CODE)
+    ui.login_api(p, base, "parent")
     p.goto(base + "/ebeveyn")
     p.wait_for_timeout(1500)
     p.reload()
