@@ -25,10 +25,11 @@ Tarayıcıda `http://localhost:5173` açılır. Mock istemcisi sözleşme v3'ü 
 | Öğretmen | `246810` |
 | Demo veli (Ayşe Hanım) | `135790` |
 | Davet kodu (`s_demo`, Deniz) | `DENIZ2026` |
+| Davet kodu (`s_demo2`, Ela; hazır velisi ve denemesi yok) | `ELA2026` |
 
 Bu kodlar `backend/.env.example` ile aynıdır; mock ve canlı (backend `APP_MODE=mock`) aynı kodlarla denenebilir.
 
-Kodları değiştirmek için `.env.local` dosyasına `VITE_MOCK_TEACHER_CODE`, `VITE_MOCK_PARENT_CODE` ve `VITE_MOCK_INVITE_CODE` yazın (bkz. `.env.example`).
+Kodları değiştirmek için `.env.local` dosyasına `VITE_MOCK_TEACHER_CODE`, `VITE_MOCK_PARENT_CODE`, `VITE_MOCK_INVITE_CODE` ve `VITE_MOCK_INVITE_CODE_2` yazın (bkz. `.env.example`).
 
 Kayıt bağlantısı: `http://localhost:5173/kayit?davet=DENIZ2026`
 

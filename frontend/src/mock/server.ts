@@ -46,6 +46,7 @@ export const MOCK_CODES = {
   teacher: env.VITE_MOCK_TEACHER_CODE || '246810',
   parent: env.VITE_MOCK_PARENT_CODE || '135790',
   invite: env.VITE_MOCK_INVITE_CODE || 'DENIZ2026',
+  invite2: env.VITE_MOCK_INVITE_CODE_2 || 'ELA2026',
 };
 
 const PARENT_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -80,11 +81,9 @@ interface MockAnalysis {
 interface MockPlan extends Plan {
   student_id: string;
 }
-interface MockAttempt extends Attempt {
-  student_id: string;
-}
+type MockAttempt = Attempt;
 interface MockDb {
-  v: 1;
+  v: 2;
   seq: number;
   session: { role: Role; parent_id: string | null; expires_at: number } | null;
   students: MockStudent[];
@@ -95,7 +94,8 @@ interface MockDb {
   notes: Note[];
 }
 
-const STORAGE_KEY = 'ols_mock_db_v1';
+// v2: ikinci öğrenci (Ela) ve Attempt.student_id. Eski v1 kayıtları yeniden kurulur.
+const STORAGE_KEY = 'ols_mock_db_v2';
 
 function buildProfile(answers: Record<string, string>, completedAt: string): Profile {
   const summary: string[] = [];
@@ -109,11 +109,13 @@ function buildProfile(answers: Record<string, string>, completedAt: string): Pro
 function seed(): MockDb {
   const now = new Date().toISOString();
   return {
-    v: 1,
+    v: 2,
     seq: 1,
     session: null,
     students: [
       { id: 's_demo', label: 'Deniz', invite_code: MOCK_CODES.invite, visible: true },
+      // Hazır velisi ve denemesi yok; demoda QR ile canlı kayıt bu öğrenciyle gösterilir.
+      { id: 's_demo2', label: 'Ela', invite_code: MOCK_CODES.invite2, visible: true },
       { id: 's_other', label: 'Test', invite_code: '__no_invite__', visible: false },
     ],
     parents: [
@@ -162,7 +164,7 @@ function load(): MockDb {
   if (raw) {
     try {
       const db = JSON.parse(raw) as MockDb;
-      if (db.v === 1) return db;
+      if (db.v === 2) return db;
     } catch {
       /* bozuksa yeniden kur */
     }
@@ -260,7 +262,6 @@ const studentAttempts = (db: MockDb, studentId: string) =>
 
 const weekReport = (db: MockDb, studentId: string): WeekReport => buildWeekReport(studentAttempts(db, studentId));
 
-const publicAttempt = ({ student_id: _s, ...a }: MockAttempt): Attempt => a;
 const publicPlan = ({ student_id: _s, ...p }: MockPlan): Plan => p;
 
 function fileName(f: File | string | null): string {
@@ -375,7 +376,7 @@ const routes: Record<string, Handler> = {
 
   'GET /parent/attempts': (db) => {
     const p = requireParent(db);
-    return ok(200, { attempts: studentAttempts(db, p.student_id).map(publicAttempt) });
+    return ok(200, { attempts: studentAttempts(db, p.student_id) });
   },
 
   'GET /materials': (db) => {
@@ -515,7 +516,7 @@ const routes: Record<string, Handler> = {
       const same = hasOutcome
         ? existing.input === 'button' && existing.outcome === b.outcome
         : existing.input === 'note' && existing.note === note;
-      if (same) return ok(200, publicAttempt(existing));
+      if (same) return ok(200, existing);
       fail(409, 'ATTEMPT_ALREADY_RECORDED', 'Bu etkinlik için sonuç zaten kaydedildi.');
     }
 
@@ -548,12 +549,12 @@ const routes: Record<string, Handler> = {
     const raced = fresh.attempts.find((a) => a.plan_id === plan.id);
     if (raced) {
       const same = hasOutcome ? raced.input === 'button' && raced.outcome === b.outcome : raced.input === 'note' && raced.note === note;
-      if (same) return ok(200, publicAttempt(raced));
+      if (same) return ok(200, raced);
       fail(409, 'ATTEMPT_ALREADY_RECORDED', 'Bu etkinlik için sonuç zaten kaydedildi.');
     }
     fresh.attempts.push(attempt);
     save(fresh);
-    return ok(201, publicAttempt(attempt));
+    return ok(201, attempt);
   },
 
   'GET /teacher/dashboard': (db) => {
@@ -574,8 +575,7 @@ const routes: Record<string, Handler> = {
       students,
       attempts: db.attempts
         .filter((a) => ids.has(a.student_id))
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-        .map(publicAttempt),
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
       notes: db.notes
         .filter((n) => ids.has(n.student_id))
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),

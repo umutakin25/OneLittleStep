@@ -10,4 +10,5 @@ interface ImportMetaEnv {
   readonly VITE_MOCK_TEACHER_CODE?: string;
   readonly VITE_MOCK_PARENT_CODE?: string;
   readonly VITE_MOCK_INVITE_CODE?: string;
+  readonly VITE_MOCK_INVITE_CODE_2?: string;
 }

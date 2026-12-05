@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { TransportRequest } from '../api/client';
+import type { Attempt } from '../api/types';
+import { attemptsForStudent } from '../lib/teacher';
 import { handle, MOCK_CODES, resetMockDb } from './server';
 import { capitalizeTr } from './selection';
 import { dynamicMaterial, safePhraseAcc } from './catalog';
@@ -275,11 +277,58 @@ describe('öğretmen', () => {
   it('not → veli ana sayfasında görünür', async () => {
     await call('POST', '/session', { role: 'teacher', access_code: MOCK_CODES.teacher });
     const dash = (await call('GET', '/teacher/dashboard')).body;
-    expect(dash.students.map((s: Body) => s.id)).toEqual(['s_demo']);
+    expect(dash.students.map((s: Body) => s.id)).toEqual(['s_demo', 's_demo2']);
     expect((await call('POST', '/teacher/notes', { student_id: 's_other', text: 'x' })).status).toBe(404);
     expect((await call('POST', '/teacher/notes', { student_id: 's_demo', text: 'Harika gidiyor' })).status).toBe(201);
     await loginParent();
     expect((await call('GET', '/parent/home')).body.teacher_note.text).toBe('Harika gidiyor');
+  });
+
+  it('ikinci öğrenci Ela: davet ELA2026, hazır velisi ve denemesi yok', async () => {
+    expect(MOCK_CODES.invite2).toBe('ELA2026');
+    await call('POST', '/session', { role: 'teacher', access_code: MOCK_CODES.teacher });
+    const ela = (await call('GET', '/teacher/dashboard')).body.students.find((s: Body) => s.id === 's_demo2');
+    expect(ela).toMatchObject({ label: 'Ela', invite_code: 'ELA2026', profile: null });
+    expect(ela.week_report.total).toBe(0);
+    expect(ela.week_report.last_activity_at).toBeNull();
+  });
+
+  it('denemeler student_id taşır; Ela velisinin denemesi Deniz bloğuna karışmaz', async () => {
+    // Deniz: hazır veli bir deneme kaydeder
+    await loginParent();
+    const deniz = (await plan((await analyze('safe_1.jpg')).body)).body;
+    const a1 = await call('POST', '/parent/attempts', { plan_id: deniz.id, outcome: 'independent' });
+    expect(a1.status).toBe(201);
+    expect(a1.body.student_id).toBe('s_demo');
+    expect((await call('GET', '/parent/attempts')).body.attempts.map((a: Body) => a.student_id)).toEqual(['s_demo']);
+
+    // Ela: davetle yeni veli kaydolur, ön tanımayı doldurur ve bir deneme kaydeder
+    expect((await call('POST', '/parent/register', { invite_code: 'ela2026', parent_name: 'Ela Annesi' })).status).toBe(201);
+    const onb = await call('GET', '/parent/onboarding');
+    const answers = onb.body.questions.map((q: Body) => ({ question_id: q.id, value: q.options[0].value }));
+    expect((await call('POST', '/parent/onboarding', { consent: true, answers })).status).toBe(200);
+    const elaPlan = (await plan((await analyze('safe_2.jpg')).body)).body;
+    const a2 = await call('POST', '/parent/attempts', { plan_id: elaPlan.id, outcome: 'assisted' });
+    expect(a2.body.student_id).toBe('s_demo2');
+    expect((await call('GET', '/parent/attempts')).body.attempts.map((a: Body) => a.id)).toEqual([a2.body.id]);
+
+    await call('POST', '/session', { role: 'teacher', access_code: MOCK_CODES.teacher });
+    const dash = (await call('GET', '/teacher/dashboard')).body;
+    expect(dash.attempts.every((a: Body) => typeof a.student_id === 'string')).toBe(true);
+    expect(attemptsForStudent(dash.attempts, 's_demo').map((a) => a.id)).toEqual([a1.body.id]);
+    expect(attemptsForStudent(dash.attempts, 's_demo2').map((a) => a.id)).toEqual([a2.body.id]);
+    const byId = Object.fromEntries(dash.students.map((s: Body) => [s.id, s.week_report.total]));
+    expect(byId).toEqual({ s_demo: 1, s_demo2: 1 });
+  });
+});
+
+describe('Son denemeler filtresi', () => {
+  it('yalnız student_id eşleşenler, sıra korunur', () => {
+    const mk = (id: string, student_id: string) => ({ id, student_id }) as Attempt;
+    const all = [mk('a', 's_demo2'), mk('b', 's_demo'), mk('c', 's_demo2')];
+    expect(attemptsForStudent(all, 's_demo2').map((a) => a.id)).toEqual(['a', 'c']);
+    expect(attemptsForStudent(all, 's_demo').map((a) => a.id)).toEqual(['b']);
+    expect(attemptsForStudent(all, 's_yok')).toEqual([]);
   });
 });
 
