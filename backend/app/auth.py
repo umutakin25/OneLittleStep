@@ -211,10 +211,26 @@ def invite_public(row, link: str | None = None) -> dict:
     }
 
 
+def _detached_parent(conn, email: str):
+    """Adres, hiçbir öğrenciye aktif bağı kalmamış (öğretmenin çıkardığı) bir veliye aitse o kullanıcı."""
+    return conn.execute(
+        "SELECT u.id FROM users u WHERE u.email = ? AND u.role = 'parent' AND NOT EXISTS "
+        "(SELECT 1 FROM parent_students ps WHERE ps.parent_id = u.id AND ps.removed_at IS NULL)",
+        (email,),
+    ).fetchone()
+
+
+def _email_blocked(conn, email: str, kind: str) -> bool:
+    """Başka hesapta kullanılan adres engellidir. İstisna: bağı kalmamış velinin adresine veli daveti."""
+    if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone() is None:
+        return False
+    return not (kind == "parent" and _detached_parent(conn, email) is not None)
+
+
 def create_invite(conn, settings: Settings, *, kind: str, center_id: str, email: str,
                   student_id: str | None = None, created_by: str | None = None) -> tuple[dict, str]:
     """İşlem içinde çağrılır. Aynı adrese bekleyen davet varsa iptal edilir. (Invite, link) döner."""
-    if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone() is not None:
+    if _email_blocked(conn, email, kind):
         raise email_in_use()
     conn.execute("UPDATE invites SET status = 'revoked' WHERE email = ? AND status = 'pending'", (email,))
     token = new_token()
@@ -284,10 +300,25 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
         if row is None:
             raise invite_invalid()
         email = row["email"]  # davet edilen adres hesabın adresi olur, değiştirilemez
-        if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone() is not None:
+        kind, center_id = row["kind"], row["center_id"]
+        if _email_blocked(conn, email, kind):
             raise email_in_use()
         now = now_iso()
-        kind, center_id = row["kind"], row["center_id"]
+        existing = _detached_parent(conn, email) if kind == "parent" else None
+        if existing is not None:
+            # Çıkarılmış veli: aynı hesap yeni öğrenciye bağlanır, adı güncellenir.
+            uid = existing["id"]
+            conn.execute("UPDATE users SET name = ?, center_id = ?, status = 'active' WHERE id = ?",
+                         (name, center_id, uid))
+            conn.execute("UPDATE parents SET name = ?, student_id = ? WHERE id = ?", (name, row["student_id"], uid))
+            conn.execute(
+                "INSERT INTO parent_students (parent_id, student_id, created_at) VALUES (?,?,?) "
+                "ON CONFLICT(parent_id, student_id) DO UPDATE SET removed_at = NULL, created_at = excluded.created_at",
+                (uid, row["student_id"], now),
+            )
+            conn.execute("UPDATE invites SET status = 'accepted', accepted_at = ? WHERE id = ?", (now, row["id"]))
+            open_session(conn, s, request, response, uid, kind)
+            return {"role": kind, "name": name}
         if kind == "teacher":
             uid = new_id("t")
             cname = conn.execute("SELECT name FROM centers WHERE id = ?", (center_id,)).fetchone()["name"]
