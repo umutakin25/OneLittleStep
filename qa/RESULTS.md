@@ -2,6 +2,58 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 3 · Entegrasyon: `verify/integration-2` (2026-12-05)
+
+### Ortam ve commit'ler
+
+| Öğe | Değer |
+|---|---|
+| Entegrasyon dalı | `verify/integration-2`, taban `origin/main` @ `8835f826848be0a3b8b05501eb34885f6e8fad25` (PR #3 backend, #4 frontend, #5 qa birleşik) |
+| Backend | main içindeki son backend commit'i `420d3fb` (`origin/feat/backend` = main) |
+| Frontend | main içinde `3bb8a84` ("Listeden seç" düzeltmesi) ve `4b491e3` (README). `origin/feat/frontend` @ `127a768` main'in 2 commit önünde (`de5458c`, `127a768`), bu koşuya **dahil değil** |
+| QA | main içindeki `qa/` = `qa/e2e` @ `bb7371e` (fark yok) |
+| İşletim sistemi | macOS (Darwin 25.6, arm64) |
+| Araçlar | Python 3.12.16, Node v26.14.0, npm 11, Playwright Chromium headless shell 159.0.8154.6 |
+| Mod | Koşu 2 ile aynı: frontend üretim derlemesi, backend **APP_MODE=mock**, geçici SQLite, tek origin |
+
+### Komutlar
+
+```
+git fetch origin
+git switch -c verify/integration-2 origin/main
+git checkout qa/e2e -- qa        # değişiklik yok
+cd frontend && npm ci && npm run build && npm test
+cd ../qa && .venv/bin/python -m playwright install chromium
+.venv/bin/python -m pytest -q
+```
+
+| Adım | Sonuç |
+|---|---|
+| `npm ci` | geçti |
+| `npm run build` | geçti: 351 kB JS, `sw.js`, `manifest.webmanifest` |
+| `npm test` (frontend vitest) | 30 geçti |
+| `pytest -q` (qa: api + e2e) | **161 geçti, 4 kaldı, 1 xfail** (166) |
+| Ayrıntı: `pytest e2e` | 22 geçti |
+| Ayrıntı: `pytest api` | 139 geçti, 4 kaldı, 1 xfail |
+
+### Önceki bulguların durumu
+
+| Bulgu | Durum |
+|---|---|
+| **F-1** "Listeden seç" malzeme listesine gitmiyor | **düzeldi**: `e2e/test_ui.py::test_risky_photo_then_manual` 4 parametrenin 4'ü geçti (unsafe/unknown/invalid/timeout) |
+| **F-2** `frontend/README.md` yok | **düzeldi**: dosya var (144 satır); mock demo, canlı API entegrasyonu, telefonda deneme (tünel) ve üretim derlemesi bölümleri içeriyor |
+| S-1 ilk planda 409 üretilemiyor | değişiklik yok (xfail) |
+
+### Yeni bulgu
+
+**Q-1 · QA oracle · Tırnakla başlayan adımlarda büyük harf.** Backend `420d3fb` ile `catalog.py` adım metninde baştaki tırnak/işaretleri atlayıp ilk harfi büyütüyor (`"bardağı kaseye koy"` → `"Bardağı kaseye koy"`). Bu, sözleşmedeki "cümlenin ilk harfini büyüt" kuralına uygun. QA oracle'ı (`qa/lib/oracle.py::tr_capitalize_first`) hâlâ yalnız `text[0]`'a bakıyor, bu yüzden beklenen adım küçük harfli kalıyor. Kalan 4 test bundan:
+- `api/test_70_adaptation.py::test_known_cases[safe_-False-first0-meth_instr_put_in]`
+- `api/test_70_adaptation.py::test_known_cases[pair_-False-first2-meth_instr_show]`
+- `api/test_70_adaptation.py::test_adaptation_example`
+- `api/test_70_adaptation.py::test_reason_after_not_done_and_unclear`
+
+Uygulama hatası değil. Çözüm: oracle'daki `tr_capitalize_first` backend ile aynı şekilde ilk harfe (ilk `isalpha()` karakter) göre büyütmeli.
+
 ## Koşu 2 · Entegrasyon: `verify/integration` (2026-12-05)
 
 ### Ortam ve commit'ler
