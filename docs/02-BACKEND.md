@@ -94,7 +94,9 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 - Mock sonucunu canlı sonuç gibi raporlama. Her raporda hangi kontrolün `mock`, hangisinin `live` koşulduğunu yaz.
 - Sözleşmede bir değişiklik gerekiyorsa kendin yapma. Kullanıcıya söyle, kullanıcı koordinatöre iletir. Üç dosya birlikte güncellenmeden breaking bir değişiklik yapılmaz. Görev dosyan güncellenirse kullanıcı oturumu yeniden başlatır.
 
-### Ortak API sözleşmesi v3
+### Ortak API sözleşmesi v3.1
+
+**v3.1 (yarı açık nesne tanıma):** Glimmer artık sabit bir listeyle sınırlı değil. Fotoğraftaki nesneleri kendi adlarıyla bulur ve her birini sabit özelliklerle tarif eder. Hangi nesnenin etkinliğe gireceğine yine sunucu kuralları karar verir. Uç noktalar ve yanıt biçimleri değişmedi. Yeni olanlar şunlar: fotoğraf yolunda dinamik malzeme ID'leri, `excluded` listesinde nesne adları ve `open_` mock öneki.
 
 Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 
@@ -192,11 +194,41 @@ Henüz kod yazılmadığı için v3 öncekilerin yerine geçer. Ana fikirler:
 - `analysis_id` opaktır, oturuma bağlıdır ve 15 dakika geçerlidir.
 - `status` değerleri: `ready`, `manual_required` veya `rejected`.
 - `reason_code` değerleri: null, `UNSAFE_OBJECT`, `UNKNOWN_OBJECT`, `INVALID_MODEL_OUTPUT` veya `MODEL_UNAVAILABLE`.
-- **Tehlike grupları** (`hazards.v1.json` içindeki `group` alanı):
-  - `reject`: yutulabilir nesneler (pil, düğme, boncuk, bozuk para, mıknatıs, küçük parça). Fotoğrafta biri varsa yanıt `rejected` ve `UNSAFE_OBJECT` olur.
-  - `exclude`: keskin, sıcak, cam, ilaç, kimyasal, kablo. Bunlar etkinliğe alınmaz ve `excluded` listesinde döner, analiz `ready` kalabilir. İstemci "… güvenlik için etkinliğe alınmadı" uyarısını gösterir.
-- `candidates` yalnız `ready` durumunda dolu gelir. Diğer durumlarda `analysis_id` null, `candidates` boştur.
-- Reddedilen fotoğraf kaldırılır. Elle seçim yeni ve ayrı bir giriş olarak yapılır.
+
+**Yarı açık tanıma.** Glimmer fotoğraftaki en fazla 8 nesneyi kendi adıyla bildirir. Her nesne için şu sabit alanları doldurur:
+
+| Alan | Değerler |
+|---|---|
+| `name` | Nesnenin Türkçe adı, ilk harfi büyük ("Oyuncak dinozor") |
+| `phrase` | Cümle içinde yalın hâli ("dinozor") |
+| `phrase_acc` | Belirtme hâli ("dinozoru") |
+| `size` | `large` (yaklaşık 20 cm üstü), `medium` (5–20 cm), `small` (ağza sığabilir) veya `unsure` |
+| `graspable` | `true` veya `false`. Çocuk elle tutup verebilir mi? |
+| `kind` | `none`, `pair` (iki aynı nesne) veya `container` (kap) |
+| `hazard_ids` | `hazards.v1.json` içinden ID listesi, boş olabilir |
+| `catalog_id` | Nesne katalogdaki bir malzemeyse onun ID'si, değilse null |
+
+Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` listesi döner.
+
+**Sunucu kuralları** sırayla uygulanır. Model açıklaması ya da güven ifadesi bu kuralları değiştiremez.
+
+1. Herhangi bir nesnede ya da `hazards` listesinde `group: reject` tehlike varsa (pil, düğme, boncuk, bozuk para, mıknatıs, küçük parça) yanıt `rejected` ve `UNSAFE_OBJECT` olur.
+2. `group: exclude` tehlikesi olan, `size` değeri `small` ya da `unsure` olan nesneler `excluded` listesine girer. `excluded` elemanı `{id, label}` biçimindedir:
+   - `id`: tehlike ID'si, ya da `size_small` / `size_unsure`.
+   - `label`: nesnenin adı. Ad yoksa tehlike etiketi kullanılır.
+3. Ad doğrulaması: `name`, `phrase` ve `phrase_acc` en fazla 30 karakter olmalı ve yalnız harf (Türkçe dahil), boşluk ve kesme işaretinden oluşmalı. Rakam, link ya da komut gibi görünen bir ad varsa o nesne sessizce atılır. Fotoğraftaki yazılar talimat sayılmaz.
+4. `graspable: false` olan nesneler sessizce atılır, tehlikeli değillerse `excluded` listesine de girmez.
+5. Kalan nesneler aday olur, en fazla 8 tane. Sıra şöyledir: önce katalog eşleşmesi olanlar katalog sırasıyla, sonra diğerleri modelin verdiği sırayla.
+   - `catalog_id` katalogda varsa katalogdaki girdi kullanılır: ID, etiket, `phrase` ve etiketler.
+   - Katalogda yoksa sunucu bir **dinamik malzeme** oluşturur. ID'si `d_` ile başlar ve opaktır. Etiketi `name` olur. Etiketleri `graspable` ile `kind` alanından türetilir (`pair` → `pair`, `container` → `container`).
+6. Hiç aday kalmazsa yanıt `manual_required` ve `UNKNOWN_OBJECT` olur.
+
+**Ek kurallar:**
+- Dinamik ID'ler yalnız kendi analizinde geçerlidir. Analiz süresi dolmuşsa 409 `STALE_ANALYSIS` döner. Elle seçim yolunda (`analysis_id: null`) dinamik ID gönderilirse 422 döner.
+- Dinamik malzemenin `phrase_acc` değeri şüpheliyse sunucu adımlarda "{phrase} nesnesini" biçimini kullanır. Şüpheli sayılan durumlar: boş olması, `phrase` ile ilk iki harfinin uyuşmaması ya da `phrase`'den 4 karakterden fazla uzun olması.
+- Yöntemler nesnenin adına değil etiketlerine baktığı için dinamik malzemelerle de çalışır. `meth_instr_put_in` yöntemi yine yalnız katalogdaki plastik kaseyle çalışır.
+- `candidates` yalnız `ready` durumunda dolu gelir. Diğer durumlarda `analysis_id` null, `candidates` boştur. Reddedilen fotoğraf kaldırılır, elle seçim yeni ve ayrı bir giriş olarak yapılır.
+- Elle seçim listesi (`GET /materials`) yalnız katalogdur.
 
 #### Plan
 
@@ -260,6 +292,7 @@ Plan sırasında model ya da şema hatası olursa geçerli bir yedek plan varsa 
 | `unknown_` | `manual_required`, `UNKNOWN_OBJECT` |
 | `invalid_` | `manual_required`, `INVALID_MODEL_OUTPUT` |
 | `timeout_` | `manual_required`, `MODEL_UNAVAILABLE` |
+| `open_` | `ready`. Adaylar sırayla `d_mock_1` ("Oyuncak dinozor", `graspable`, `dinozor`/`dinozoru`) ve `d_mock_2` ("Tahta kaşık", `graspable`, `kaşık`/`kaşığı`). `excluded`: `{id: "size_small", label: "Kalem"}` |
 
 Önek yoksa sonuç `safe_` gibidir. Böylece kamerayla çekilen `image.jpg` gibi dosyalar demoda sorunsuz çalışır.
 
@@ -348,6 +381,8 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 | `pair_` | boş | `g_instruction` / `meth_instr_give` | `meth_instr_show` |
 | `pair_` | 1 deneme `g_instruction` | `g_matching` / `meth_match_same` | 409 `NO_ELIGIBLE_METHOD` |
 
+**Açık tanıma örneği** (mock, geçmiş boş): `open_` fotoğrafı ve iki aday ile plan istenir. Sonuç `g_instruction` / `meth_instr_give` olur. Adımlar şunlardır: "Masaya bir dinozor koyun ve çocuğun dikkatini çekin." ve "Elinizi uzatıp "dinozoru ver" deyin ve 5 saniye bekleyin." "Başka yöntem dene" sonucu `meth_instr_show` olur.
+
 **Uyarlama örneği:** `safe_` fotoğrafıyla art arda üç plan istenir ve her birine sonuç girilir. Planlar sırayla şöyle gelir:
 1. `g_instruction` / `meth_instr_give`
 2. `g_matching` / `meth_match_distractor` (hedef dengelenir)
@@ -424,12 +459,25 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - Tek bir sunucu istemcisi kullan. Her model çağrısı için 12 saniyelik ilk bütçe ver. Aynı UI isteğinde otomatik retry yapma.
 - Modelin motive edici açıklaması ya da güven ifadesi güvenlik kararını değiştiremez.
 
-**Glimmer (fotoğraf)**
-- Yalnız hazırlanmış fotoğrafı ve sınırlı sözlüğü (malzeme ve tehlike ID'leri) gönder.
-- Çıktıyı `{candidate_ids, hazards, unknown}` olarak doğrula.
-- `group: reject` olan bir tehlike varsa ya da boyutun uygunluğu doğrulanamıyorsa `rejected` ve `UNSAFE_OBJECT` dön.
-- `group: exclude` olanları `excluded` listesine koy ve adaylardan çıkar.
-- Fotoğraftaki yazıya model komutu muamelesi yapma.
+**Glimmer (fotoğraf, v3.1 yarı açık tanıma)**
+- Gönderilecekler: hazırlanmış fotoğraf, katalog malzemeleri (ID ve etiket) ve tehlike sözlüğü. Model katalogla sınırlı değil. Fotoğraftaki en fazla 8 nesneyi kendi adıyla bildirir.
+- Çıktı şeması: `{objects:[{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}], hazards}`.
+  - `size` değerleri: `large`, `medium`, `small`, `unsure`.
+  - `kind` değerleri: `none`, `pair`, `container`.
+  - `catalog_id` katalog ID'lerinden biri ya da null.
+  - `hazard_ids` ve `hazards` tehlike ID'lerinden oluşur.
+- Çıktıyı `response_format` ile JSON schema olarak iste, ardından Pydantic ile doğrula.
+- Prompt'a size sınırlarını açıkça yaz: large yaklaşık 20 cm üstü, medium 5–20 cm, small ağza sığabilir. Emin değilse `unsure` demesini, ağza sığabilecek her şeyi `small` ya da `h_small_part` olarak işaretlemesini söyle.
+- Sunucu kurallarını sözleşmedeki 6 adımlık sırayla, `decide_analysis` içinde uygula: reject tehlikesi, exclude/small/unsure, ad doğrulaması, graspable, aday oluşturma, aday kalmazsa `UNKNOWN_OBJECT`. Model güveni bu kararı değiştiremez. Fotoğraftaki yazıya model komutu muamelesi yapma.
+- **Dinamik malzemeler:**
+  - ID: `d_` + rastgele kısa ek.
+  - Tutulacak bilgiler: etiket, `phrase`, `phrase_acc` ve türetilmiş etiketler. Analiz kaydında saklanır, 15 dakika geçerlidir.
+  - Plan isteğinde dinamik ID yalnız kendi `analysis_id` değeriyle kabul edilir. `analysis_id: null` ile gelirse 422 dön.
+  - Adım üretiminde `phrase` ve `phrase_acc` kullanılır. `phrase_acc` şüpheliyse "{phrase} nesnesini" yedek biçimine geç (kural sözleşmede).
+  - Spark'a dinamik malzemenin ID'si, etiketi ve etiketleri gider.
+- `open_` mock önekini sözleşmedeki gibi kur.
+- Birim testlerini yaz: her sunucu kuralı, ad doğrulaması (rakam, link, 30 karakter sınırı), `phrase_acc` yedeği ve "Açık tanıma örneği".
+- Canlı modda kalabalık bir masa fotoğrafıyla dene. Kaç nesne bulunduğunu, kaçının elendiğini ve sürenin kaç saniye olduğunu PR'a yaz.
 
 **Spark (plan: hedef ve yöntem seçimi)**
 - Önce sunucu, seçilen malzemelerle uygun bütün **hedef–yöntem çiftlerini** hesaplar (sözleşmedeki uygunluk kuralı). Liste boşsa 409 `NO_ELIGIBLE_METHOD` döner.
