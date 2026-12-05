@@ -236,6 +236,34 @@ def test_manual_selection_from_photo_page(parent_page: Page, base):
     assert resp.value.json()["goal_reason"] == o.goal_reason_text("G_ONLY_ELIGIBLE")
 
 
+def test_wrong_recognition_switch_to_catalog(parent_page: Page, base):
+    """08 · "Yanlış mı tanındı? Listeden seç": fotoğraf sonrası aynı ekranda elle seçime geçer;
+    plan `analysis_id: null` ve katalog ID'leriyle istenir. Elle yolda ve plan sonrasında bağlantı yok."""
+    p = parent_page
+    link = p.get_by_text("Yanlış mı tanındı? Listeden seç")
+    ui.login_api(p, base, "parent", PARENT_CODE)
+    p.goto(base + "/ebeveyn")
+    ui.upload(p, "open_")
+    ui.find_materials(p)
+    expect(p.get_by_text("Oyuncak dinozor", exact=False).first).to_be_visible()
+    expect(link).to_be_visible()
+    link.click()
+    expect(p.get_by_text("Malzemeleri seç").first).to_be_visible()
+    expect(p.get_by_role("button", name="Kitap", exact=True)).to_be_visible()
+    expect(p.get_by_text("Oyuncak dinozor")).to_have_count(0)
+    expect(link).to_have_count(0)  # elle yolda bağlantı yok
+    with p.expect_response(lambda r: r.url.endswith("/parent/plans")) as resp:
+        p.get_by_role("button", name="Kitap", exact=True).click()
+        ui.confirm_and_prepare(p)
+    body = json.loads(resp.value.request.post_data)
+    assert body["analysis_id"] is None and body["material_ids"] == ["m_book"], body
+    assert resp.value.status == 201
+    assert resp.value.json()["goal_reason"] == o.goal_reason_text("G_ONLY_ELIGIBLE")
+    expect(link).to_have_count(0)  # plan sonrası bağlantı yok
+    body_text = p.locator("body").inner_text()
+    assert "d_mock" not in body_text and "undefined" not in body_text
+
+
 def test_scissors_excluded_notice(parent_page: Page, base):
     p = parent_page
     ui.login_api(p, base, "parent", PARENT_CODE)

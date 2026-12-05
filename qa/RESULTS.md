@@ -2,6 +2,39 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Canlı prova 2 · L-1 tekrarı, aynı masa fotoğrafı, tünel (2026-12-05) · **live**
+
+Sunucu: Eyüphan'ın tüneli, `mode: live`, backend PR #13 (`eec28e9`, L-1/L-2) sonrası. Canlı prova 1 ile aynı fotoğraf (defter, kalem kutusu, kablosuz şarj adaptörü, kapalı plastik su bardağı).
+
+| Aşama | Sonuç | Süre |
+|---|---|---|
+| Glimmer | 200 `ready` | 5.25 s |
+| Spark | 201 `source: spark`, `g_instruction` / `meth_instr_show` | 5.47 s |
+
+| Nesne | Prova 1 | Prova 2 |
+|---|---|---|
+| Defter | aday `m_notebook` | aday `m_notebook` |
+| Şeffaf kalem kutusu | aday (dinamik) | aday (dinamik) |
+| Şarj adaptörü | **aday** (L-1) | **elendi, `h_electric`** ✅ |
+| Kapalı plastik su bardağı | elendi `h_glass`, "Yoğurt kabı" | elendi `size_small`, "Yoğurt kabı" |
+
+- **L-1 kapandı** (canlıda ve birim testte: `backend/tests/test_vision.py` anahtar kelime ağı, "Şarj adaptörü" → `h_electric`, "Pil" → rejected).
+- **L-2 açık:** bu fotoğraftaki kapaklı tek kullanımlık su bardağı hâlâ "Yoğurt kabı" (artık `h_glass` değil, `size_small`; güvenli yönde). Asıl kontrol sahne masasında açık plastik bardakla (3 çekim) yapılacak: "Plastik bardak" (`m_cup`) aday olmalı.
+
+## Koşu 6 · "Yanlış mı tanındı? Listeden seç" + main @ `09b8ae7` (2026-12-05)
+
+Backend/QA: `qa/e2e` + `origin/main` @ `09b8ae72a66b4989fe6b629e94952b7797518c4b` (PR #13). Frontend: `origin/feat/frontend` @ `51027b61b6abf6feb5f891fe2d87acfd95f2bc1e` (henüz main'de değil), `QA_FRONTEND_DIST` ile ayrı derlendi.
+
+| Adım | Sonuç |
+|---|---|
+| frontend (`feat/frontend`) `npm run build` / `npm test` | geçti / 51 geçti |
+| `pytest` (backend birim) | 187 geçti |
+| `pytest -q` (qa, Taha'nın derlemesiyle) | **180 geçti, 0 kaldı, 1 xfail (S-1)** |
+
+| Kontrol | Test | Durum |
+|---|---|---|
+| `open_` sonrası "Yanlış mı tanındı? Listeden seç" görünür; tıklanınca aynı ekranda "Malzemeleri seç" + katalog, dinamik adaylar kayboluyor; bağlantı elle yolda ve plan sonrasında yok; plan isteği `analysis_id: null`, `material_ids: ["m_book"]`, 201, `G_ONLY_ELIGIBLE` | `e2e/test_ui.py::test_wrong_recognition_switch_to_catalog` | **geçti** (`feat/frontend`); main'in frontend'iyle **kalıyor** (bağlantı yok) — beklenen, PR birleşince geçer |
+
 ## Koşu 5 · Çok öğrenci, main @ `3d6e7df`: `qa/e2e` (2026-12-05)
 
 `qa/e2e` dalına `origin/main` @ `3d6e7df43c5515ddb2a4d21c7b230748aba10547` birleştirildi (backend PR #11 çok öğrenci, frontend PR #12 "13 Öğrencilerim", L-1/L-2 dokümanları).
