@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { TransportRequest } from '../api/client';
 import type { Attempt } from '../api/types';
 import { attemptsForStudent } from '../lib/teacher';
-import { handle, MOCK_CODES, resetMockDb } from './server';
+import { handle, MOCK_LOGIN_CODE, normalizeEmail, resetMockDb, SEED_EMAILS, withMockDb } from './server';
 import { capitalizeTr } from './selection';
 import { dynamicMaterial, safePhraseAcc } from './catalog';
 import { lowerTr, mockAnalyzeNote, weekStartIso } from './rules';
@@ -21,9 +21,28 @@ async function analyze(name: string, type = 'image/jpeg', size = 10) {
   return { status: res.status, body: res.body as Body };
 }
 
-async function loginParent() {
-  const r = await call('POST', '/session', { role: 'parent', access_code: MOCK_CODES.parent });
+async function login(email: string) {
+  expect((await call('POST', '/auth/request-code', { email })).status).toBe(202);
+  const r = await call('POST', '/auth/verify-code', { email, code: MOCK_LOGIN_CODE });
   expect(r.status).toBe(200);
+  return r.body;
+}
+
+const loginParent = () => login(SEED_EMAILS.parent);
+const loginTeacher = () => login(SEED_EMAILS.teacher);
+const loginAdmin = () => login(SEED_EMAILS.admin);
+
+async function lastMail() {
+  const mails = (await call('GET', '/test/outbox')).body.mails as Body[];
+  return mails[mails.length - 1];
+}
+
+const tokenOf = (link: string) => link.split('/davet/')[1];
+
+async function completeOnboarding() {
+  const onb = await call('GET', '/parent/onboarding');
+  const answers = onb.body.questions.map((q: Body) => ({ question_id: q.id, value: q.options[0].value }));
+  expect((await call('POST', '/parent/onboarding', { consent: true, answers })).status).toBe(200);
 }
 
 async function plan(analysis: Body, exclude: string | null = null, headers: Record<string, string> = {}) {
@@ -49,17 +68,13 @@ describe('oturum ve kayıt', () => {
     expect(r.body.error.code).toBe('UNAUTHENTICATED');
   });
 
-  it('hatalı kod 401 INVALID_ACCESS_CODE, hatalı davet 401 INVALID_INVITE_CODE', async () => {
-    expect((await call('POST', '/session', { role: 'parent', access_code: '000000' })).body.error.code).toBe('INVALID_ACCESS_CODE');
-    const r = await call('POST', '/parent/register', { invite_code: 'YANLIS', parent_name: 'Test' });
-    expect(r.status).toBe(401);
-    expect(r.body.error.code).toBe('INVALID_INVITE_CODE');
-  });
-
-  it('kayıt → ön tanıma zorunlu → tamamlanınca hedefler önerilir', async () => {
-    const reg = await call('POST', '/parent/register', { invite_code: MOCK_CODES.invite, parent_name: 'Veli' });
-    expect(reg.status).toBe(201);
-    expect(reg.body.access_code).toMatch(/^\d{6}$/);
+  it('davetle kayıt → ön tanıma zorunlu → tamamlanınca hedefler önerilir', async () => {
+    await loginTeacher();
+    const inv = await call('POST', '/teacher/students/s_demo2/invites', { email: 'veli@ornek.test' });
+    expect(inv.status).toBe(201);
+    const acc = await call('POST', `/invites/${tokenOf(inv.body.link)}/accept`, { name: 'Veli' });
+    expect(acc.status).toBe(201);
+    expect(acc.body).toEqual({ role: 'parent', name: 'Veli' });
 
     const home = await call('GET', '/parent/home');
     expect(home.body.onboarding_completed).toBe(false);
@@ -84,9 +99,9 @@ describe('oturum ve kayıt', () => {
     expect(match).toMatchObject({ suggested: true, support_level: 'modeling_allowed' });
     expect(goals[0].id).toBe('g_matching'); // önerilenler önce
 
-    // yedek kodla çıkış/giriş
+    // çıkış ve davetle oluşan hesapla e-posta koduyla yeniden giriş
     expect((await call('DELETE', '/session')).status).toBe(204);
-    expect((await call('POST', '/session', { role: 'parent', access_code: reg.body.access_code })).status).toBe(200);
+    expect((await login('veli@ornek.test')).role).toBe('parent');
   });
 
   it('ters rol 403 FORBIDDEN', async () => {
@@ -275,8 +290,9 @@ describe('sonuç girişi', () => {
 
 describe('öğretmen', () => {
   it('not → veli ana sayfasında görünür', async () => {
-    await call('POST', '/session', { role: 'teacher', access_code: MOCK_CODES.teacher });
+    await loginTeacher();
     const dash = (await call('GET', '/teacher/dashboard')).body;
+    expect(dash).toMatchObject({ teacher_name: 'Elif Hanım', center_name: 'Demo Rehabilitasyon Merkezi' });
     expect(dash.students.map((s: Body) => s.id)).toEqual(['s_demo', 's_demo2']);
     expect((await call('POST', '/teacher/notes', { student_id: 's_other', text: 'x' })).status).toBe(404);
     expect((await call('POST', '/teacher/notes', { student_id: 's_demo', text: 'Harika gidiyor' })).status).toBe(201);
@@ -284,11 +300,15 @@ describe('öğretmen', () => {
     expect((await call('GET', '/parent/home')).body.teacher_note.text).toBe('Harika gidiyor');
   });
 
-  it('ikinci öğrenci Ela: davet ELA2026, hazır velisi ve denemesi yok', async () => {
-    expect(MOCK_CODES.invite2).toBe('ELA2026');
-    await call('POST', '/session', { role: 'teacher', access_code: MOCK_CODES.teacher });
-    const ela = (await call('GET', '/teacher/dashboard')).body.students.find((s: Body) => s.id === 's_demo2');
-    expect(ela).toMatchObject({ label: 'Ela', invite_code: 'ELA2026', profile: null });
+  it('Deniz: velisi Ayşe Hanım; Ela: velisi ve denemesi yok', async () => {
+    await loginTeacher();
+    const students = (await call('GET', '/teacher/dashboard')).body.students as Body[];
+    const deniz = students.find((s) => s.id === 's_demo')!;
+    expect(deniz.parents).toEqual([{ id: 'p_demo', name: 'Ayşe Hanım', email: 'ayse@demo.test' }]);
+    expect(deniz.invites).toEqual([]);
+    const ela = students.find((s) => s.id === 's_demo2')!;
+    expect(ela).toMatchObject({ label: 'Ela', parents: [], invites: [], profile: null });
+    expect(ela).not.toHaveProperty('invite_code');
     expect(ela.week_report.total).toBe(0);
     expect(ela.week_report.last_activity_at).toBeNull();
   });
@@ -303,22 +323,282 @@ describe('öğretmen', () => {
     expect((await call('GET', '/parent/attempts')).body.attempts.map((a: Body) => a.student_id)).toEqual(['s_demo']);
 
     // Ela: davetle yeni veli kaydolur, ön tanımayı doldurur ve bir deneme kaydeder
-    expect((await call('POST', '/parent/register', { invite_code: 'ela2026', parent_name: 'Ela Annesi' })).status).toBe(201);
-    const onb = await call('GET', '/parent/onboarding');
-    const answers = onb.body.questions.map((q: Body) => ({ question_id: q.id, value: q.options[0].value }));
-    expect((await call('POST', '/parent/onboarding', { consent: true, answers })).status).toBe(200);
+    await loginTeacher();
+    const inv = (await call('POST', '/teacher/students/s_demo2/invites', { email: 'ela.annesi@ornek.test' })).body;
+    expect((await call('POST', `/invites/${tokenOf(inv.link)}/accept`, { name: 'Ela Annesi' })).status).toBe(201);
+    await completeOnboarding();
     const elaPlan = (await plan((await analyze('safe_2.jpg')).body)).body;
     const a2 = await call('POST', '/parent/attempts', { plan_id: elaPlan.id, outcome: 'assisted' });
     expect(a2.body.student_id).toBe('s_demo2');
     expect((await call('GET', '/parent/attempts')).body.attempts.map((a: Body) => a.id)).toEqual([a2.body.id]);
 
-    await call('POST', '/session', { role: 'teacher', access_code: MOCK_CODES.teacher });
+    await loginTeacher();
     const dash = (await call('GET', '/teacher/dashboard')).body;
     expect(dash.attempts.every((a: Body) => typeof a.student_id === 'string')).toBe(true);
     expect(attemptsForStudent(dash.attempts, 's_demo').map((a) => a.id)).toEqual([a1.body.id]);
     expect(attemptsForStudent(dash.attempts, 's_demo2').map((a) => a.id)).toEqual([a2.body.id]);
     const byId = Object.fromEntries(dash.students.map((s: Body) => [s.id, s.week_report.total]));
     expect(byId).toEqual({ s_demo: 1, s_demo2: 1 });
+  });
+});
+
+describe('v4 · e-postayla kod girişi', () => {
+  it('üç seed adresi 000000 ile girer; GET /session rol, ad ve e-posta döner', async () => {
+    for (const [role, email] of Object.entries(SEED_EMAILS)) {
+      const r = await login(email);
+      expect(r.role).toBe(role);
+      const s = await call('GET', '/session');
+      expect(s.status).toBe(200);
+      expect(s.body).toMatchObject({ role, email });
+    }
+  });
+
+  it('e-posta küçük harfe çevrilip kırpılır', async () => {
+    expect(normalizeEmail('  Elif@Demo.TEST ')).toBe('elif@demo.test');
+    expect((await call('POST', '/auth/request-code', { email: ' ELIF@demo.test ' })).status).toBe(202);
+    expect((await call('POST', '/auth/verify-code', { email: 'elif@DEMO.test', code: '000000' })).body.role).toBe('teacher');
+  });
+
+  it('kayıtlı olmayan adres: yine 202, mail yok, kod çalışmaz (401 INVALID_CODE)', async () => {
+    const r = await call('POST', '/auth/request-code', { email: 'yok@ornek.test' });
+    expect(r.status).toBe(202);
+    expect(r.body).toEqual({ ok: true });
+    expect((await call('GET', '/test/outbox')).body.mails).toEqual([]);
+    const v = await call('POST', '/auth/verify-code', { email: 'yok@ornek.test', code: '000000' });
+    expect(v.status).toBe(401);
+    expect(v.body.error.code).toBe('INVALID_CODE');
+  });
+
+  it('kod maili outbox\'a düşer; kod tek kullanımlık', async () => {
+    await call('POST', '/auth/request-code', { email: SEED_EMAILS.parent });
+    expect(await lastMail()).toMatchObject({ to: 'ayse@demo.test', kind: 'login_code', code: '000000', link: null });
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.parent, code: '000000' })).status).toBe(200);
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.parent, code: '000000' })).body.error.code).toBe('INVALID_CODE');
+  });
+
+  it('yanlış kod 401; 5 yanlıştan sonra doğru kod da çalışmaz', async () => {
+    await call('POST', '/auth/request-code', { email: SEED_EMAILS.teacher });
+    for (let i = 0; i < 5; i++) {
+      const r = await call('POST', '/auth/verify-code', { email: SEED_EMAILS.teacher, code: '123456' });
+      expect(r.status).toBe(401);
+      expect(r.body.error.code).toBe('INVALID_CODE');
+    }
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.teacher, code: '000000' })).status).toBe(401);
+  });
+
+  it('kod istemeden doğrulama 401; geçersiz biçim 422', async () => {
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.admin, code: '000000' })).status).toBe(401);
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.admin, code: '12' })).status).toBe(422);
+    expect((await call('POST', '/auth/request-code', { email: 'adres-degil' })).status).toBe(422);
+  });
+
+  it('aynı adrese 15 dakikada 4. kod isteği 429 RATE_LIMITED ve Retry-After', async () => {
+    for (let i = 0; i < 3; i++) expect((await call('POST', '/auth/request-code', { email: SEED_EMAILS.parent })).status).toBe(202);
+    const res = await handle({ method: 'POST', path: '/auth/request-code', json: { email: SEED_EMAILS.parent }, headers: {} });
+    expect(res.status).toBe(429);
+    expect((res.body as Body).error.code).toBe('RATE_LIMITED');
+    expect(res.retryAfter).toBeGreaterThan(0);
+  });
+
+  it('demo girişi üç hesaba oturum açar; health demo_mode true', async () => {
+    expect((await call('GET', '/health')).body).toEqual({ status: 'ok', mode: 'mock', demo_mode: true });
+    expect((await call('POST', '/auth/demo', { account: 'admin' })).body).toEqual({ role: 'admin', name: 'Merkez Yöneticisi' });
+    expect((await call('POST', '/auth/demo', { account: 'teacher' })).body.role).toBe('teacher');
+    expect((await call('POST', '/auth/demo', { account: 'parent' })).body).toEqual({ role: 'parent', name: 'Ayşe Hanım' });
+    expect((await call('GET', '/parent/home')).status).toBe(200);
+    expect((await call('POST', '/auth/demo', { account: 'root' })).status).toBe(422);
+  });
+
+  it('çıkış sonrası GET /session 401 UNAUTHENTICATED', async () => {
+    await loginAdmin();
+    expect((await call('DELETE', '/session')).status).toBe(204);
+    const s = await call('GET', '/session');
+    expect(s.status).toBe(401);
+    expect(s.body.error.code).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('v4 · davetler', () => {
+  it('veli daveti: GET bilgileri, kabul → veli, davet tükenir (404 INVITE_INVALID)', async () => {
+    await loginTeacher();
+    const inv = await call('POST', '/teacher/students/s_demo2/invites', { email: ' Yeni.Veli@Ornek.test ' });
+    expect(inv.status).toBe(201);
+    expect(inv.body).toMatchObject({ kind: 'parent', email: 'yeni.veli@ornek.test', student_id: 's_demo2', status: 'pending' });
+    expect(inv.body.link).toMatch(/\/davet\/[0-9a-f]{64}$/);
+    expect(await lastMail()).toMatchObject({ to: 'yeni.veli@ornek.test', kind: 'parent_invite', link: inv.body.link });
+    expect((await lastMail()).subject).toBe("Elif Hanım sizi Ela için OneLittleStep'e davet etti");
+
+    // listede bekleyen davet, link null
+    const ela = (await call('GET', '/teacher/dashboard')).body.students.find((s: Body) => s.id === 's_demo2');
+    expect(ela.invites).toHaveLength(1);
+    expect(ela.invites[0]).toMatchObject({ id: inv.body.id, link: null });
+
+    const token = tokenOf(inv.body.link);
+    const info = await call('GET', `/invites/${token}`);
+    expect(info.status).toBe(200);
+    expect(info.body).toEqual({
+      kind: 'parent',
+      inviter_name: 'Elif Hanım',
+      center_name: 'Demo Rehabilitasyon Merkezi',
+      student_label: 'Ela',
+      email: 'yeni.veli@ornek.test',
+    });
+    expect((await call('POST', `/invites/${token}/accept`, { name: '' })).status).toBe(422);
+    const acc = await call('POST', `/invites/${token}/accept`, { name: 'Yeni Veli' });
+    expect(acc.status).toBe(201);
+    expect((await call('GET', '/session')).body).toMatchObject({ role: 'parent', email: 'yeni.veli@ornek.test' });
+    expect((await call('GET', '/parent/home')).body.onboarding_completed).toBe(false);
+
+    const again = await call('GET', `/invites/${token}`);
+    expect(again.status).toBe(404);
+    expect(again.body.error.code).toBe('INVITE_INVALID');
+    expect((await call('POST', `/invites/${token}/accept`, { name: 'X' })).body.error.code).toBe('INVITE_INVALID');
+  });
+
+  it('bilinmeyen token 404 INVITE_INVALID', async () => {
+    const r = await call('GET', '/invites/yok');
+    expect(r.status).toBe(404);
+    expect(r.body.error.code).toBe('INVITE_INVALID');
+  });
+
+  it('başka hesaptaki adres 409 EMAIL_IN_USE', async () => {
+    await loginTeacher();
+    const r = await call('POST', '/teacher/students/s_demo2/invites', { email: 'ayse@demo.test' });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('EMAIL_IN_USE');
+    await loginAdmin();
+    expect((await call('POST', '/admin/invites', { email: 'elif@demo.test' })).body.error.code).toBe('EMAIL_IN_USE');
+  });
+
+  it('aynı adrese yeni davet eskisini iptal eder; iptal edilen davet 404', async () => {
+    await loginTeacher();
+    const a = (await call('POST', '/teacher/students/s_demo2/invites', { email: 'x@ornek.test' })).body;
+    const b = (await call('POST', '/teacher/students/s_demo2/invites', { email: 'x@ornek.test' })).body;
+    expect((await call('GET', `/invites/${tokenOf(a.link)}`)).status).toBe(404);
+    expect((await call('GET', `/invites/${tokenOf(b.link)}`)).status).toBe(200);
+    expect((await call('DELETE', `/teacher/invites/${b.id}`)).status).toBe(204);
+    expect((await call('GET', `/invites/${tokenOf(b.link)}`)).body.error.code).toBe('INVITE_INVALID');
+    expect((await call('DELETE', `/teacher/invites/${b.id}`)).status).toBe(404);
+  });
+});
+
+describe('v4 · öğretmen: öğrenci ve veli yönetimi', () => {
+  beforeEach(loginTeacher);
+
+  it('öğrenci ekle: 201 Student, listeye girer; 1–40 karakter', async () => {
+    const r = await call('POST', '/teacher/students', { label: '  Mert ' });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ label: 'Mert', parents: [], invites: [], profile: null });
+    expect(r.body.week_report.total).toBe(0);
+    const ids = (await call('GET', '/teacher/dashboard')).body.students.map((s: Body) => s.id);
+    expect(ids).toEqual(['s_demo', 's_demo2', r.body.id]);
+    expect((await call('POST', '/teacher/students', { label: '' })).status).toBe(422);
+    expect((await call('POST', '/teacher/students', { label: 'x'.repeat(41) })).status).toBe(422);
+  });
+
+  it('veli çıkar: erişim ve oturum anında kapanır (401)', async () => {
+    await loginParent();
+    expect((await call('GET', '/parent/home')).status).toBe(200);
+    const parentSession = withMockDb((db) => db.session);
+    await loginTeacher();
+    expect((await call('DELETE', '/teacher/students/s_demo/parents/p_demo')).status).toBe(204);
+    // Velinin açık oturumu (başka cihaz) artık 401
+    const teacherSession = withMockDb((db) => {
+      const s = db.session;
+      db.session = parentSession;
+      return s;
+    });
+    expect((await call('GET', '/parent/home')).body.error.code).toBe('UNAUTHENTICATED');
+    withMockDb((db) => {
+      db.session = teacherSession;
+    });
+    const deniz = (await call('GET', '/teacher/dashboard')).body.students.find((s: Body) => s.id === 's_demo');
+    expect(deniz.parents).toEqual([]);
+    // Çıkarılan veli artık giriş yapamaz
+    await call('POST', '/auth/request-code', { email: SEED_EMAILS.parent });
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.parent, code: '000000' })).status).toBe(401);
+    expect((await call('DELETE', '/teacher/students/s_demo/parents/p_demo')).status).toBe(404);
+  });
+
+  it('başka öğretmenin öğrencisi ve kayıtları 404 ile gizlenir', async () => {
+    expect((await call('POST', '/teacher/students/s_other/invites', { email: 'a@ornek.test' })).status).toBe(404);
+    expect((await call('DELETE', '/teacher/students/s_other/parents/p_demo')).status).toBe(404);
+    const dash = (await call('GET', '/teacher/dashboard')).body;
+    expect(dash.students.map((s: Body) => s.id)).not.toContain('s_other');
+    expect(dash.attempts.map((a: Body) => a.id)).not.toContain('at_other');
+  });
+
+  it('yönetici uç noktaları öğretmene 403', async () => {
+    expect((await call('GET', '/admin/teachers')).body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('v4 · yönetici', () => {
+  beforeEach(loginAdmin);
+
+  it('öğretmen listesi: yalnız kendi işletmesi, öğrenci sayısı, son giriş', async () => {
+    const r = await call('GET', '/admin/teachers');
+    expect(r.status).toBe(200);
+    expect(r.body.center_name).toBe('Demo Rehabilitasyon Merkezi');
+    expect(r.body.teachers).toHaveLength(1);
+    expect(r.body.teachers[0]).toMatchObject({ id: 't_demo', name: 'Elif Hanım', email: 'elif@demo.test', student_count: 2 });
+    expect(r.body.teachers[0]).not.toHaveProperty('students');
+    expect(r.body.invites).toEqual([]);
+  });
+
+  it('öğretmen daveti → kabul → öğretmen; bekleyen listede, iptal edilebilir', async () => {
+    const inv = await call('POST', '/admin/invites', { email: 'yeni@ornek.test' });
+    expect(inv.status).toBe(201);
+    expect(inv.body).toMatchObject({ kind: 'teacher', student_id: null, status: 'pending' });
+    expect((await lastMail()).kind).toBe('teacher_invite');
+    const list = (await call('GET', '/admin/teachers')).body;
+    expect(list.invites.map((i: Body) => [i.id, i.link])).toEqual([[inv.body.id, null]]);
+
+    const info = (await call('GET', `/invites/${tokenOf(inv.body.link)}`)).body;
+    expect(info).toMatchObject({ kind: 'teacher', center_name: 'Demo Rehabilitasyon Merkezi', student_label: null });
+    expect((await call('POST', `/invites/${tokenOf(inv.body.link)}/accept`, { name: 'Can Bey' })).body).toEqual({ role: 'teacher', name: 'Can Bey' });
+    expect((await call('GET', '/teacher/dashboard')).body.students).toEqual([]);
+
+    await loginAdmin();
+    const after = (await call('GET', '/admin/teachers')).body;
+    expect(after.teachers.map((t: Body) => t.name)).toEqual(['Elif Hanım', 'Can Bey']);
+    expect(after.invites).toEqual([]);
+
+    const inv2 = (await call('POST', '/admin/invites', { email: 'iptal@ornek.test' })).body;
+    expect((await call('DELETE', `/admin/invites/${inv2.id}`)).status).toBe(204);
+    expect((await call('GET', '/admin/teachers')).body.invites).toEqual([]);
+  });
+
+  it('erişimi kapat: öğretmen giremez, öğrencileri işletmede kalır', async () => {
+    expect((await call('DELETE', '/admin/teachers/t_demo')).status).toBe(204);
+    expect((await call('GET', '/admin/teachers')).body.teachers).toEqual([]);
+    await call('POST', '/auth/request-code', { email: SEED_EMAILS.teacher });
+    expect((await call('POST', '/auth/verify-code', { email: SEED_EMAILS.teacher, code: '000000' })).status).toBe(401);
+    // velinin erişimi sürer
+    await loginParent();
+    expect((await call('GET', '/parent/home')).body.student.label).toBe('Deniz');
+  });
+
+  it('pasifleştirilen öğretmenin açık oturumu 401', async () => {
+    // İki cihaz: öğretmenin oturumunu sakla, yönetici pasifleştirsin, öğretmen oturumuyla devam et.
+    await loginTeacher();
+    const teacherSession = withMockDb((db) => db.session);
+    await loginAdmin();
+    expect((await call('DELETE', '/admin/teachers/t_demo')).status).toBe(204);
+    withMockDb((db) => {
+      db.session = teacherSession;
+    });
+    const r = await call('GET', '/teacher/dashboard');
+    expect(r.status).toBe(401);
+    expect(r.body.error.code).toBe('UNAUTHENTICATED');
+    expect((await call('POST', '/auth/demo', { account: 'teacher' })).status).toBe(404);
+  });
+
+  it('başka işletmenin öğretmeni ve daveti 404; öğretmen uç noktaları 403', async () => {
+    expect((await call('DELETE', '/admin/teachers/t_other')).status).toBe(404);
+    expect((await call('DELETE', '/admin/invites/inv_yok')).status).toBe(404);
+    expect((await call('GET', '/teacher/dashboard')).body.error.code).toBe('FORBIDDEN');
+    expect((await call('GET', '/parent/home')).body.error.code).toBe('FORBIDDEN');
   });
 });
 

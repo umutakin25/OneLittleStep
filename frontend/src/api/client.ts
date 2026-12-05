@@ -15,6 +15,8 @@ export interface TransportRequest {
 export interface TransportResponse {
   status: number;
   body: unknown;
+  /** Yalnız 429 yanıtında: Retry-After (saniye). */
+  retryAfter?: number;
 }
 
 export type Transport = (req: TransportRequest) => Promise<TransportResponse>;
@@ -22,10 +24,13 @@ export type Transport = (req: TransportRequest) => Promise<TransportResponse>;
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  /** 429 yanıtında Retry-After başlığından (saniye). */
+  readonly retryAfter?: number;
+  constructor(status: number, code: string, message: string, retryAfter?: number) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -85,6 +90,8 @@ const liveTransport: Transport = async (req) => {
     throw new ApiError(0, NETWORK_ERROR, 'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.');
   }
   if (res.status === 204) return { status: 204, body: null };
+  const ra = Number(res.headers.get('Retry-After'));
+  const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : undefined;
   const text = await res.text();
   let parsed: unknown = null;
   if (text) {
@@ -94,7 +101,7 @@ const liveTransport: Transport = async (req) => {
       parsed = null;
     }
   }
-  return { status: res.status, body: parsed };
+  return { status: res.status, body: parsed, retryAfter };
 };
 
 // Mock istemcisi yalnız mock derlemesine girer: __API_MODE__ derlemede sabitlenir,
@@ -142,6 +149,8 @@ export interface RequestOptions {
   withFault?: boolean;
   /** Verilirse istek bu sürede bitmezse CLIENT_TIMEOUT ile reddedilir. */
   timeoutMs?: number;
+  /** true ise 401/403 olayları yayınlanmaz (ör. açılıştaki GET /session). */
+  silent?: boolean;
 }
 
 export async function request<T>(
@@ -160,7 +169,8 @@ export async function request<T>(
   const message = isErrorBody(res.body)
     ? res.body.error.message
     : 'Sunucuya şu anda ulaşılamıyor. Biraz sonra yeniden deneyin.';
-  const err = new ApiError(res.status, code, message);
+  const err = new ApiError(res.status, code, message, res.retryAfter);
+  if (opts.silent) throw err;
   if (res.status === 401 && code === 'UNAUTHENTICATED') emit('unauthorized');
   if (res.status === 403 && code === 'ONBOARDING_REQUIRED') emit('onboarding-required');
   if (res.status === 403 && code === 'FORBIDDEN') emit('forbidden');

@@ -7,8 +7,6 @@ declare const __APP_NAME__: string;
 interface ImportMetaEnv {
   readonly VITE_API_MODE?: 'mock' | 'live';
   readonly VITE_APP_NAME?: string;
-  readonly VITE_MOCK_TEACHER_CODE?: string;
-  readonly VITE_MOCK_PARENT_CODE?: string;
-  readonly VITE_MOCK_INVITE_CODE?: string;
-  readonly VITE_MOCK_INVITE_CODE_2?: string;
+  /** Yalnız mock: "false" ise demo girişi kapalı (GET /health demo_mode: false). */
+  readonly VITE_MOCK_DEMO_MODE?: string;
 }
