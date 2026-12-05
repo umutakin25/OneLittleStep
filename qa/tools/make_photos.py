@@ -65,6 +65,13 @@ def scene(kind: str) -> Image.Image:
         cup(d, 120)
         battery(d, 420)
         battery(d, 500)
+    if kind == "open":
+        # v3.1 yarı açık tanıma: katalog dışı nesneler (oyuncak, tahta kaşık, küçük kalem)
+        d.ellipse([120, 220, 300, 330], fill=(96, 170, 90))
+        d.ellipse([270, 190, 330, 240], fill=(96, 170, 90))
+        d.rectangle([420, 250, 620, 270], fill=(170, 120, 70))
+        d.ellipse([600, 235, 660, 285], fill=(170, 120, 70))
+        d.rectangle([700, 300, 760, 308], fill=(40, 60, 160))
     if kind == "unknown":
         for i in range(12):
             d.ellipse([60 + i * 55, 200 + (i % 3) * 40, 110 + i * 55, 260 + (i % 3) * 40], fill=(120 + i * 9, 90, 160))
@@ -74,7 +81,7 @@ def scene(kind: str) -> Image.Image:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for kind in ("safe", "scissors", "pair", "unsafe", "unknown", "invalid", "timeout"):
+    for kind in ("safe", "scissors", "pair", "unsafe", "unknown", "invalid", "timeout", "open"):
         scene(kind).save(OUT / f"{kind}_table.jpg", "JPEG", quality=85)
     # Öneksiz dosya: kamerayla çekilen "image.jpg" gibi davranmalı (safe_ ile aynı sonuç)
     scene("safe").save(OUT / "image.jpg", "JPEG", quality=85)
