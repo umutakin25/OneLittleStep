@@ -255,6 +255,7 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 0. **Anahtar kelime ağı** (modelin tehlike işaretinden bağımsız): `name` Türkçe küçük harfe çevrilip kelimelere ayrılır. Bir kelime şu köklerden biriyle başlıyorsa nesneye ilgili tehlike eklenir, sonra kurallar normal işler:
    - `pil`, `mıknatıs`, `boncuk` → sırayla `h_battery`, `h_magnet`, `h_bead` (reject). "bozuk para" geçiyorsa `h_coin`.
    - `şarj`, `adaptör`, `fiş`, `priz`, `uzatma`, `elektrik`, `kablo` → `h_electric` (exclude).
+   - `şeker`, `gofret`, `çikolata`, `bisküvi`, `kraker`, `cips`, `sakız`, `lolipop`, `lokum`, `kurabiye`, `atıştırmalık` → `h_food` (exclude, "Paketli yiyecek, şeker veya atıştırmalık"; V5-7). Katalogdaki meyveler (elma, portakal, muz) bu kurala girmez.
    - `makas` → `h_scissors`; `bıçak` → `h_knife`; `kalem`, `jilet`, `iğne`, `maket`, `çivi`, `vida` → `h_sharp`; `ilaç` → `h_medicine`; `deterjan`, `çamaşır suyu`, `temizlik` → `h_chemical` (hepsi exclude). **İstisna (L-3b):** ad "kalem kutusu" ya da "kalemlik" içeriyorsa `kalem` kökü eşleşmez; kalem kutusu kendi başına tehlike sayılmaz (model kendisi tehlike verirse o geçerlidir).
    Yanlış eşleşme (ör. "pilav") güvenli yönde kalır, kabul edilir.
    `excluded` elemanının `id` önceliği: modelin verdiği exclude tehlikesi, sonra `size_small`/`size_unsure`, en son anahtar kelime tehlikesi. Böylece mock `open_` örneğindeki `{size_small, "Kalem"}` değişmez.

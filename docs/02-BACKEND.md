@@ -255,6 +255,7 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 0. **Anahtar kelime ağı** (modelin tehlike işaretinden bağımsız): `name` Türkçe küçük harfe çevrilip kelimelere ayrılır. Bir kelime şu köklerden biriyle başlıyorsa nesneye ilgili tehlike eklenir, sonra kurallar normal işler:
    - `pil`, `mıknatıs`, `boncuk` → sırayla `h_battery`, `h_magnet`, `h_bead` (reject). "bozuk para" geçiyorsa `h_coin`.
    - `şarj`, `adaptör`, `fiş`, `priz`, `uzatma`, `elektrik`, `kablo` → `h_electric` (exclude).
+   - `şeker`, `gofret`, `çikolata`, `bisküvi`, `kraker`, `cips`, `sakız`, `lolipop`, `lokum`, `kurabiye`, `atıştırmalık` → `h_food` (exclude, "Paketli yiyecek, şeker veya atıştırmalık"; V5-7). Katalogdaki meyveler (elma, portakal, muz) bu kurala girmez.
    - `makas` → `h_scissors`; `bıçak` → `h_knife`; `kalem`, `jilet`, `iğne`, `maket`, `çivi`, `vida` → `h_sharp`; `ilaç` → `h_medicine`; `deterjan`, `çamaşır suyu`, `temizlik` → `h_chemical` (hepsi exclude). **İstisna (L-3b):** ad "kalem kutusu" ya da "kalemlik" içeriyorsa `kalem` kökü eşleşmez; kalem kutusu kendi başına tehlike sayılmaz (model kendisi tehlike verirse o geçerlidir).
    Yanlış eşleşme (ör. "pilav") güvenli yönde kalır, kabul edilir.
    `excluded` elemanının `id` önceliği: modelin verdiği exclude tehlikesi, sonra `size_small`/`size_unsure`, en son anahtar kelime tehlikesi. Böylece mock `open_` örneğindeki `{size_small, "Kalem"}` değişmez.
@@ -516,6 +517,8 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 - Sözleşmedeki bütün uç noktaları, seed'i ve test seed'ini kur. Hata gövdesi ve durum kodları sözleşmeye birebir uysun.
 - Tablolar: öğretmen, öğrenci, veli (bir öğrencinin birden fazla velisi olabilir), not, ön tanıma profili, analiz, plan ve deneme. Analiz tablosunda yalnız meta veri ve aday ID'leri durur, fotoğraf tutulmaz.
 - Atama tablosu yoktur. Öğretmen hedef atamaz.
+
+**V5-7 güvenlik düzeltmesi (dondurma sırasında izinli):** `hazards.v1.json`'a `{id: "h_food", label: "Paketli yiyecek, şeker veya atıştırmalık", group: "exclude"}` ekle; sözleşmedeki yiyecek köklerini anahtar kelime ağına ekle; Glimmer promptuna "packaged food, sweets, candy and snacks carry h_food (whole fruits from the catalog do not)" satırını ekle. Testler: "Gofret paketi" tehlikesiz gelse de `excluded`/`h_food`; "Elma" aday kalır; "Şeker" (`h_food`) fotoğrafı reddettirmez.
 
 **v5.3 düzeltmeleri (canlı prova 4 bulguları V5-1, V5-2, V5-3)**
 - **V5-1 eşleştirme:** `g_matching` uygunluğu: seçilen malzemelerden biri `pair` etiketli ya da adı (Türkçe küçük harf, kırpılmış) aynı iki malzeme. `tpl_match_choice` kalıbına `needs_same_label: true` ekle (yalnız aynı adlı iki malzemeyle seçilir).
