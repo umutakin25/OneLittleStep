@@ -5,6 +5,7 @@ import { api } from '../api/endpoints';
 import type { Material, Plan } from '../api/types';
 import { BackButton } from '../components/Nav';
 import { Button, ErrorText, LinkButton, Loading, Notice, Pill } from '../components/ui';
+import { canSwitchToCatalog, catalogSwitchPatch, planRequestBody } from '../lib/activity';
 import { useSpeechSynthesis, useSubmit } from '../lib/hooks';
 import { SOURCE_TEXT, SUPPORT_LABEL } from '../lib/labels';
 import { useFlow } from '../state/flow';
@@ -154,12 +155,7 @@ export default function ActivityPage() {
     setAltMessage(null);
     void planSubmit.run(async () => {
       try {
-        const p = await api.createPlan({
-          analysis_id: manual ? null : analysis!.analysis_id,
-          material_ids: flow.selected,
-          confirmed: flow.confirmed,
-          exclude_method_id: null,
-        });
+        const p = await api.createPlan(planRequestBody(flow));
         update({ plan: p });
       } catch (e) {
         handlePlanError(e, false);
@@ -174,17 +170,19 @@ export default function ActivityPage() {
     tts.cancel();
     void altSubmit.run(async () => {
       try {
-        const p = await api.createPlan({
-          analysis_id: manual ? null : analysis!.analysis_id,
-          material_ids: flow.selected,
-          confirmed: true,
-          exclude_method_id: plan.method_id,
-        });
+        const p = await api.createPlan(planRequestBody(flow, plan.method_id));
         update({ plan: p });
       } catch (e) {
         handlePlanError(e, true);
       }
     });
+  };
+
+  // "Yanlış mı tanındı? Listeden seç": aynı ekranda katalogdan elle seçime geç.
+  const switchToCatalog = () => {
+    setError(null);
+    setAltMessage(null);
+    update(catalogSwitchPatch());
   };
 
   const changeMaterials = () => {
@@ -225,6 +223,13 @@ export default function ActivityPage() {
               </li>
             ))}
           </ul>
+        )}
+        {canSwitchToCatalog(flow) && (
+          <p className="center">
+            <LinkButton onClick={switchToCatalog} disabled={planSubmit.busy}>
+              Yanlış mı tanındı? Listeden seç
+            </LinkButton>
+          </p>
         )}
         {plan && (
           <LinkButton onClick={changeMaterials} disabled={altSubmit.busy}>
