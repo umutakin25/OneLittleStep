@@ -1,4 +1,4 @@
-// Sözleşme v3'ü tarayıcıda taklit eden mock sunucu.
+// Sözleşme v3.1'i tarayıcıda taklit eden mock sunucu.
 // Durum kodları, hata gövdesi, dosya adı önekleri, mock not analizi ve
 // deterministik seçim kuralı sözleşmeyle birebir uygulanır.
 import type { TransportRequest, TransportResponse } from '../api/client';
@@ -17,6 +17,7 @@ import type {
 import {
   ACTIONS,
   CONSENT_TEXT,
+  dynamicMaterial,
   GOAL_REASON_TEXTS,
   GOALS,
   hazardById,
@@ -25,7 +26,17 @@ import {
   METHODS,
   QUESTIONS,
   REASON_TEXTS,
+  type CatalogMaterial,
 } from './catalog';
+
+// `open_` öneki: yarı açık tanımanın sabit örneği (sözleşme v3.1).
+const OPEN_DYNAMIC = [
+  dynamicMaterial('d_mock_1', { name: 'Oyuncak dinozor', phrase: 'dinozor', phrase_acc: 'dinozoru', graspable: true, kind: 'none' }),
+  dynamicMaterial('d_mock_2', { name: 'Tahta kaşık', phrase: 'kaşık', phrase_acc: 'kaşığı', graspable: true, kind: 'none' }),
+];
+
+/** Analizin adayını çözer: önce o analizin dinamik malzemeleri, sonra katalog. */
+const analysisMaterial = (an: MockAnalysis, id: string) => an.dynamic?.find((m) => m.id === id) ?? materialById(id);
 import { buildWeekReport, mockAnalyzeNote, weekStartIso } from './rules';
 import { eligiblePairs, renderSteps, selectPair, type GoalState } from './selection';
 
@@ -62,6 +73,8 @@ interface MockAnalysis {
   id: string;
   parent_id: string;
   candidate_ids: string[];
+  /** Bu analize özgü dinamik malzemeler (`d_` ID'li); yalnız bu analizde geçerlidir. */
+  dynamic?: CatalogMaterial[];
   created_at: string;
 }
 interface MockPlan extends Plan {
@@ -386,16 +399,31 @@ const routes: Record<string, Handler> = {
     if (name.startsWith('invalid_')) return notReady('INVALID_MODEL_OUTPUT', 'manual_required');
     if (name.startsWith('timeout_')) return notReady('MODEL_UNAVAILABLE', 'manual_required');
 
-    const candidate_ids = name.startsWith('pair_') ? ['m_cup_pair'] : ['m_cup_pair', 'm_book', 'm_bowl'];
-    const excluded = name.startsWith('scissors_') ? [hazardById('h_scissors')!] : [];
-    const analysis: MockAnalysis = { id: nextId(db, 'an'), parent_id: p.id, candidate_ids, created_at: new Date().toISOString() };
+    const open = name.startsWith('open_');
+    const candidate_ids = open
+      ? OPEN_DYNAMIC.map((m) => m.id)
+      : name.startsWith('pair_')
+        ? ['m_cup_pair']
+        : ['m_cup_pair', 'm_book', 'm_bowl'];
+    const excluded = open
+      ? [{ id: 'size_small', label: 'Kalem' }]
+      : name.startsWith('scissors_')
+        ? [hazardById('h_scissors')!]
+        : [];
+    const analysis: MockAnalysis = {
+      id: nextId(db, 'an'),
+      parent_id: p.id,
+      candidate_ids,
+      ...(open && { dynamic: OPEN_DYNAMIC }),
+      created_at: new Date().toISOString(),
+    };
     db.analyses.push(analysis);
     save(db);
     return ok(200, {
       analysis_id: analysis.id,
       status: 'ready',
       candidates: candidate_ids.map((id) => {
-        const m = materialById(id)!;
+        const m = analysisMaterial(analysis, id)!;
         return { id: m.id, label: m.label };
       }),
       excluded: excluded.map(({ id, label }) => ({ id, label })),
@@ -417,6 +445,7 @@ const routes: Record<string, Handler> = {
     const materialIds = ids as string[];
     if (excludeId !== null && !METHODS.some((m) => m.id === excludeId)) fail(422, 'VALIDATION_ERROR', 'Yöntem bulunamadı.');
 
+    let materials: CatalogMaterial[];
     if (analysisId !== null) {
       const an = db.analyses.find((a) => a.id === analysisId && a.parent_id === p.id);
       if (!an) fail(404, 'NOT_FOUND', 'Analiz bulunamadı.');
@@ -424,13 +453,15 @@ const routes: Record<string, Handler> = {
         fail(409, 'STALE_ANALYSIS', 'Fotoğraf analizinin süresi doldu.');
       if (!materialIds.every((id) => an!.candidate_ids.includes(id)))
         fail(422, 'VALIDATION_ERROR', 'Seçilen malzemeler analizde yok.');
-    } else if (!materialIds.every((id) => materialById(id))) {
-      fail(422, 'VALIDATION_ERROR', 'Malzeme bulunamadı.');
+      materials = materialIds.map((id) => analysisMaterial(an!, id)!);
+    } else {
+      // Elle seçim yalnız katalogdur; dinamik (`d_`) ID burada 422 döner.
+      if (!materialIds.every((id) => materialById(id))) fail(422, 'VALIDATION_ERROR', 'Malzeme bulunamadı.');
+      materials = materialIds.map((id) => materialById(id)!);
     }
     await sleep(800);
 
     const goals: GoalState[] = goalsFor(studentProfile(db, p.student_id));
-    const materials = materialIds.map((id) => materialById(id)!);
     const history = studentAttempts(db, p.student_id);
     const pairs = eligiblePairs(goals, METHODS, materials, excludeId as string | null);
     const sel = selectPair(pairs, history, weekStartIso(), excludeId as string | null);

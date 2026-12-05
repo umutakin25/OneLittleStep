@@ -33,7 +33,7 @@ Kodları değiştirmek için `.env.local` dosyasına `VITE_MOCK_TEACHER_CODE`, `
 Kayıt bağlantısı: `http://localhost:5173/kayit?davet=DENIZ2026`
 
 **Mock test kancaları**
-- Fotoğraf dosya adı öneki: `safe_`, `scissors_`, `pair_`, `unsafe_`, `unknown_`, `invalid_`, `timeout_`. Önek yoksa `safe_` gibi davranır.
+- Fotoğraf dosya adı öneki: `safe_`, `scissors_`, `pair_`, `unsafe_`, `unknown_`, `invalid_`, `timeout_`, `open_` (v3.1: katalog dışı `d_mock_1` "Oyuncak dinozor" ve `d_mock_2` "Tahta kaşık"; "Kalem" güvenlik için dışarıda). Önek yoksa `safe_` gibi davranır.
 - Not analizi: "kendi", "tek başına" → `independent`; "gösterdim", "yardım" → `assisted`; "yapamadı", "istemedi" → `not_done`; hiçbiri → `unclear`.
 - `X-Test-Fault`: adres çubuğuna `?test_fault=spark_timeout` (ya da `spark_invalid`, `spark_unauthorized`) ekleyin. Değer o sekmede plan ve not isteklerine başlık olarak eklenir. Kaldırmak için `?test_fault=` kullanın.
 - Demo verisini sıfırlamak için Profil sayfasındaki "Demo verisini sıfırla" bağlantısını kullanın (yalnız mock modunda görünür).
