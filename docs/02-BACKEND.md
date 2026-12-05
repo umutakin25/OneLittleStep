@@ -17,10 +17,12 @@ OneLittleStep, veliye seanslar arasında evde yapılacak kısa ve güvenli etkin
 ```mermaid
 flowchart LR
   subgraph UI["1 · İstemci"]
-    T["Öğretmen · QR davet / veliye not / haftalık rapor"]
-    P["Veli · QR ile kayıt + ön tanıma / fotoğraf / malzeme onayı / sonuç"]
+    Y["Yönetici · öğretmen daveti / erişim kapatma"]
+    T["Öğretmen · öğrenci ekle / veli daveti / veliye not / haftalık rapor"]
+    P["Veli · davetle kayıt + ön tanıma / fotoğraf / malzeme onayı / sonuç"]
   end
-  T --> H["2 · HTTPS / Cloudflare Quick Tunnel"]
+  Y --> H["2 · HTTPS / Cloudflare Tunnel"]
+  T --> H
   P --> H
   H --> A["3 · FastAPI · kimlik / yetki / REST"]
   A --> G["4 · OpenRouter · Glimmer 30B · nesne adayları"]
@@ -39,7 +41,7 @@ flowchart LR
 
 Mobil PWA tarafında React/Vite/TypeScript, sunucu tarafında FastAPI ve SQLite kullanılır. Geliştirmede Vite, `/api` isteklerini FastAPI'ye iletir. Dağıtımda FastAPI derlenmiş arayüzü aynı adresten sunar. Tünel yalnızca FastAPI portuna gider.
 
-Akış şöyle: öğretmen panelindeki QR davetle veli kaydolur ve kısa bir ön tanıma formunu doldurur. Veli fotoğraf çeker ya da galeriden yükler. Glimmer malzemeleri bulur, veli onaylar. Spark bu malzemelerle neyin çalışılacağına (hedef ve yöntem) ön tanıma ve bu haftaki denemelere göre karar verir. Veli etkinliği yapar ve sonucu üç düğmeden biriyle ya da kendi cümleleriyle (sesle veya yazıyla) girer. Serbest notu Spark analiz eder. Öğretmen haftalık raporu görür ve veliye not yazar, hedef atamaz. Üç model çağrısı (fotoğraf, plan, not analizi) OpenRouter üzerinden yapılır. Ses dosyası, görsel üretimi, bildirim ve BEP raporu MVP sonrasına kalır, eklenmez.
+Akış şöyle: işletme yöneticisi öğretmeni, öğretmen veliyi e-postayla davet eder; herkes mailine gelen kodla girer. Veli davetle kaydolur ve kısa bir ön tanıma formunu doldurur. Veli fotoğraf çeker ya da galeriden yükler. Glimmer malzemeleri bulur, veli onaylar. Spark bu malzemelerle neyin çalışılacağına (hedef ve yöntem) ön tanıma ve bu haftaki denemelere göre karar verir. Veli etkinliği yapar ve sonucu üç düğmeden biriyle ya da kendi cümleleriyle (sesle veya yazıyla) girer. Serbest notu Spark analiz eder. Öğretmen haftalık raporu görür ve veliye not yazar, hedef atamaz. Üç model çağrısı (fotoğraf, plan, not analizi) OpenRouter üzerinden yapılır. Ses dosyası, görsel üretimi, bildirim ve BEP raporu MVP sonrasına kalır, eklenmez.
 
 ### Beş iş adımı
 
