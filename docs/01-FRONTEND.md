@@ -98,6 +98,8 @@ Süre sınırı yok. Bir adım bitince push et ve sıradakine geç.
 
 **v5 (etkinliği Spark yazar, Cumartesi 15:00):** Canlı modda (`APP_MODE=live`) etkinlik artık hazır kalıptan seçilmez, Spark her seferinde yeni bir etkinlik yazar; sunucu bunu denetler. Hedefler 2'den 10'a çıkar (`backend/content/goals.v2.json`). Her etkinliğin bir **yaklaşımı** (`approach`) vardır; uyarlama artık yöntem yerine yaklaşıma göre yapılır. `Plan` yanıtına `title` ve `approach` alanları eklenir. Mock mod ve mock'taki "Bilinen durumlar" tablosu **değişmez** (eski 2 hedef, 5 kalıp); mock'ta v5'i göstermek için `gen_` fotoğraf öneki eklenir. Spark iki denemede de denetimden geçemezse eski kalıp yoluna (`source: fallback`) düşülür. Ayrıntı: "Etkinlik üretimi (v5)" bölümü.
 
+**v5.3 (Cumartesi 17:00, canlı prova 4'ten):** (1) Eşleştirme yalnız aynı iki nesne varken (V5-1). (2) Boyut: Glimmer'ın `size` değeri adaylarda saklanır ve Spark'a gider; "içine koy" yalnız kap ötekinden büyükse (V5-2). (3) Yaklaşımı artık sunucu seçer (dönüşümlü), Spark etkinliği o yaklaşımla yazar (V5-3). (4) Ön tanıma onay metni güncellendi.
+
 **v5.1 (Cumartesi 15:45):** (1) Spark öğretmenin son 3 notunu okur; not bir beceri istiyorsa (ör. "renk ayırt etme üzerine çalışın") uygun hedefi seçip etkinliği o yönde kurar ve `Plan.based_on_note: true` döner. (2) Hedefi artık Spark seçer: sunucu uygun hedefleri sıralı liste olarak verir, Spark listeden birini döner. (3) Glimmer her nesne için `color` verir; adaylar (`Material`) isteğe bağlı `color` taşır ve Spark'a gider. (4) Spark'a hiçbir örnek ya da kalıp verilmez, etkinliği kendisi bulur. Fallback kütüphanesi 15 kalıba çıkar (`fallback_templates.v1.json`).
 
 **v4 (e-postalı giriş, Cumartesi 12:40):** Sabit kodlar ve QR kayıt kalktı. Üç rol var: **işletme yöneticisi** (`admin`), **öğretmen** (`teacher`), **veli** (`parent`). Herkes kendi e-postasına gelen tek kullanımlık 6 haneli kodla girer. İşletme öğretmenleri, öğretmen kendi öğrencilerinin velilerini kişiye özel, tek kullanımlık davet bağlantısıyla ekler ve çıkarır. Öğrenciyi öğretmen oluşturur. Mail Resend ile gider (`MAIL_MODE=resend`); geliştirme ve testte `console`. Sahne için `DEMO_MODE=true` iken hazır hesaplara tek dokunuşla demo girişi vardır. Fotoğraf, plan, sonuç ve rapor akışı değişmedi. Aşağıdaki "Giriş, davet ve oturum (v4)" bölümü eski "Kayıt ve oturum" kurallarının yerine geçer.
@@ -291,12 +293,12 @@ Bunlara ek olarak fotoğrafın genelinde görülen tehlikeler için `hazards` li
 | ID | Başlık | Gereken malzeme |
 |---|---|---|
 | `g_instruction` | Tek adımlı yönergeye uyma | 1 |
-| `g_matching` | Aynı nesneleri eşleştirme | bir `pair` ya da 2 malzeme |
+| `g_matching` | Aynı nesneleri eşleştirme | bir `pair` ya da adı (Türkçe küçük harf) aynı 2 malzeme (v5.3) |
 | `g_imitation` | Taklit etme | 1 |
 | `g_naming` | Nesneyi gösterme ya da adını söyleme | 1 |
 | `g_turn_taking` | Sıra bekleme | 1 |
 | `g_joint_attention` | Ortak dikkat (bakışı ve ilgiyi paylaşma) | 1 |
-| `g_concepts` | İç/dış, üst/alt kavramları | biri `container` olan 2 malzeme |
+| `g_concepts` | İç/dış, üst/alt kavramları | biri `container` olan ve kaptan küçük bir malzeme (v5.3, boyut kuralı) |
 | `g_sorting` | Gruplara ayırma | 2 |
 | `g_counting` | Sayma (1–3) | 2 ya da bir `pair` |
 | `g_attributes` | Büyük/küçük, renk ayırt etme | 2 |
@@ -305,11 +307,15 @@ Eski iki hedef ön tanıma sorusuna bağlı kalır (`suggested`, `support_level`
 
 **Hedef sıralaması (sunucu):** uygun hedefler (malzeme koşulunu sağlayanlar) şu sırayla dizilir: bu haftaki deneme sayısı az olan önce → `suggested` önce → katalog sırası. Bu sıralı liste (`eligible_goals`) Spark'a gider. `exclude_method_id` doluysa liste yalnız mevcut hedefi içerir.
 
+**Boyut (v5.3):** boyut sırası `small` < `medium` < `large`; `unsure` bilinmiyor sayılır. Fotoğraf adayında boyut Glimmer'dan, elle seçimde katalogdaki `size` alanından gelir. "Kaptan küçük" = kabın boyutu biliniyor ve ötekinden kesin büyük. Bu koşul yoksa `g_concepts` uygun değildir ve `container` gerektiren kalıplar seçilmez. Spark'a her malzemenin `size` değeri gider.
+
+**Yaklaşım seçimi (v5.3, sunucu):** beş yaklaşımdan dışlananlar çıkarılır (`exclude_method_id`'deki yaklaşım; hedefin `support_level`'i `verbal` ise `model`; bu hedefte son sonucu `not_done` olan yaklaşım, başka seçenek kaldıkça). Kalanlardan öğrencinin son 10 planında en az kullanılan seçilir; eşitlikte en uzun süredir kullanılmayan, o da eşitse `verbal, model, choice, imitation, play` sırası. Hedefi Spark seçtiği için sunucu her uygun hedefin yaklaşımını önceden hesaplar ve `eligible_goals` içinde `approach` olarak gönderir. Spark seçtiği hedefin yaklaşımını kullanır; dönen `approach` o hedefinkinden farklıysa denetim reddeder (`approach_mismatch`).
+
 **Öğretmen notları:** öğrencinin son 3 öğretmen notu (tarih sınırı yok, yeniden eskiye, her birinde `days_ago`) Spark'a gider; en yeni not en ağır basar. Notlardaki öğrenci adı `[çocuk]` ile maskelenir (veli notundaki maskeleme kuralı). Not bir beceriye işaret ediyorsa Spark o beceriye en uygun uygun hedefi seçer; etmiyorsa listenin ilk hedefini seçer.
 
 **Spark'tan istenen** (JSON schema ile): `{goal_id, based_on_note, approach, title, steps, materials_used, duration_min, reason_code}`.
 - `goal_id` `eligible_goals` içinden (şemada enum). `based_on_note: true` ise en az bir öğretmen notu gönderilmiş olmalı, yoksa ret.
-- `approach` beş değerden biri; `exclude_method_id` = `gen_X` ise X olamaz. Aynı hedefte son 3 denemede kullanılmayan yaklaşım ve son sonucu `not_done` olmayan yaklaşım tercih edilir.
+- `approach`: seçilen hedef için sunucunun belirlediği yaklaşım (v5.3). Spark değiştiremez.
 - `title` ≤ 50, `steps` 1–3 adım, her adım 10–160 karakter, Türkçe, veliye hitap ("…koyun", "…deyin").
 - `materials_used`: onaylanan malzeme ID'lerinin boş olmayan alt kümesi. `duration_min` 2–10.
 - `reason_code`: mevcut `reason_texts` kodlarından biri (`R_FIRST_TRY`, `R_ALTERNATIVE`, `R_PREV_*`).
@@ -490,6 +496,7 @@ Canlı modda Spark, sunucunun verdiği uygun çiftler arasından seçer. Sunucu 
 
   `capture` bazı Android tarayıcılarında galeriyi tamamen kapatır, bu yüzden iki giriş ayrıdır. `getUserMedia` kullanma.
 - **Sesle anlatım:** tarayıcının Web Speech API'sini kullan (`SpeechRecognition` / `webkitSpeechRecognition`, `lang = "tr-TR"`). Desteklenmiyorsa mikrofon düğmesini gizle ve "Klavyenizdeki mikrofonla da yazdırabilirsiniz" bilgisini göster. Ses dosyası sunucuya gönderilmez, yalnız metin gider.
+- **v5.3:** (1) Öğretmen panelinde "Veliye not" alanının altına küçük bilgi: "Not veliye görünür. Etkinlik önerileri için adlar gizlenerek yapay zekâya da gönderilir." (2) 06 Fotoğraf ekranındaki bilgi notu: "Fotoğraf yapay zekâ ile incelenir, saklanmaz." (3) `frontend/README.md`: üretim adresi `https://app.onelittlestep.app`, v4 giriş ve demo hesapları, mock komutları; Quick Tunnel notlarını "yerel geliştirme" başlığı altına al.
 - **v5.1:** `plan.based_on_note` true ise plan kartında küçük bir rozet: "Öğretmeninizin notuna göre" (mercan tonunda, yazıyla). Mock istemci tipleri: `Material.color` (null olabilir), `Plan.based_on_note`.
 - **v5 etkinlik:** Plan kartında başlık olarak `plan.title` göster (yoksa `method_title`). Altında küçük bir yaklaşım etiketi: verbal "Sözel yönerge", model "Model olma", choice "Seçim yapma", imitation "Taklit", play "Oyun içinde". Hedef adı (`goal_title`) "Çalışılan beceri" satırında kalır. Mock istemciye `gen_` önekini sözleşmedeki sabit etkinlik ve alternatifiyle ekle; diğer mock davranışı değişmez. 10 hedef öğretmen raporunda katalogdan gelen başlıklarla görünür.
 - **v4 e-postalı giriş:** QR ve kodla giriş kalkar, `qrcode` bağımlılığını kaldır. Mock istemci sözleşmedeki yeni uç noktaları uygular; mock'ta seed adreslerine (`yonetici@`, `elif@`, `ayse@demo.test`) gelen kod her zaman `000000`'dır, başka adres için `request-code` yine 202 döner ama kod çalışmaz. Davet bağlantısını paylaşırken Web Share API, yoksa panoya kopyala.
