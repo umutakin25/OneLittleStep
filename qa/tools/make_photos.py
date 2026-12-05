@@ -85,6 +85,8 @@ def main() -> None:
         scene(kind).save(OUT / f"{kind}_table.jpg", "JPEG", quality=85)
     # Öneksiz dosya: kamerayla çekilen "image.jpg" gibi davranmalı (safe_ ile aynı sonuç)
     scene("safe").save(OUT / "image.jpg", "JPEG", quality=85)
+    # v5: gen_ öneki mock'ta safe_ ile aynı adayları döner, plan Spark'ın sabit etkinliğidir
+    scene("safe").save(OUT / "gen_table.jpg", "JPEG", quality=85)
     # PNG ve WebP de kabul edilmeli
     scene("safe").save(OUT / "safe_table.png", "PNG")
     scene("safe").save(OUT / "safe_table.webp", "WEBP", quality=80)
