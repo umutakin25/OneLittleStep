@@ -5,11 +5,12 @@ demo girişi olmadığından e-posta koduyla girer (her test kendi temiz sunucus
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 
 import pytest
 
-from lib.api import DEMO_EMAILS, OTHER_EMAILS, Api, assert_error, ok, token_from_link, unique_email
+from lib.api import DEMO_EMAILS, OTHER_EMAILS, Api, answers_with, assert_error, ok, token_from_link, unique_email
 
 pytestmark = pytest.mark.fresh
 
@@ -273,9 +274,57 @@ def test_parent_sees_only_own_student(fresh, api_factory):
     ela = Api(fresh.base_url)
     try:
         ok(ela.register("Ela Velisi", student_id="s_demo2"), 201)
+        ok(ela.submit_onboarding(answers_with()))
         assert ok(ela.get("/session"))["role"] == "parent"
         assert_error(ela.get("/teacher/dashboard"), 403)
         r = ela.get("/parent/attempts")
         assert all(a["student_id"] == "s_demo2" for a in ok(r)["attempts"])
     finally:
         ela.close()
+
+
+@pytest.mark.xfail(reason="B-1: c0dc4bf dokümanı backend PR #17'den sonra; yeniden davet henüz 409 EMAIL_IN_USE", strict=False)
+def test_removed_parent_email_can_be_reinvited(fresh, api_factory):
+    """c0dc4bf: aktif öğrenci bağı kalmamış (çıkarılmış) velinin adresine yeni davet 201; kabulde aynı hesap
+    yeni öğrenciye bağlanır, adı güncellenir. Aktif bağı olan velinin adresi hâlâ 409."""
+    t = api_factory(fresh.base_url).login_teacher()
+    email = unique_email("geri")
+    p = api_factory(fresh.base_url)
+    ok(p.accept_invite(token_from_link(ok(t.invite_parent("s_demo2", email), 201)["link"]), "İlk Ad"), 201)
+    # aktif bağ varken başka öğrenciye davet 409
+    assert_error(t.invite_parent("s_demo", email), 409, "EMAIL_IN_USE")
+    old_id = next(x["id"] for x in _student(t.dashboard(), "s_demo2")["parents"] if x["email"] == email)
+    assert t.delete(f"/teacher/students/s_demo2/parents/{old_id}").status_code == 204
+    # çıkarıldıktan sonra yeniden davet: 201, kabulde aynı hesap, yeni ad, yeni öğrenci
+    inv = ok(t.invite_parent("s_demo", email), 201)
+    p2 = api_factory(fresh.base_url)
+    ok(p2.accept_invite(token_from_link(inv["link"]), "Yeni Ad"), 201)
+    s = ok(p2.get("/session"))
+    assert (s["email"], s["name"]) == (email, "Yeni Ad")
+    deniz = _student(t.dashboard(), "s_demo")
+    match = [x for x in deniz["parents"] if x["email"] == email]
+    assert match and match[0]["id"] == old_id and match[0]["name"] == "Yeni Ad", match
+    assert email not in [x["email"] for x in _student(t.dashboard(), "s_demo2")["parents"]]
+    # eski oturum hâlâ kapalı
+    assert_error(p.get("/parent/home"), 401)
+
+
+def test_cli_admin_invite_inviter_name(fresh):
+    """c0dc4bf: CLI'dan gelen yönetici davetinde davet eden adı 'OneLittleStep'."""
+    import subprocess
+    from lib.server import backend_dir, backend_python
+    env = dict(fresh.env)
+    r = subprocess.run(
+        [backend_python(), "-m", "app.cli", "create-center", "--name", "QA Merkezi", "--admin-email", unique_email("cli-admin")],
+        cwd=str(backend_dir()), env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert r.returncode == 0, r.stderr[-800:]
+    m = re.search(r"(https?://\S+/davet/\S+)", r.stdout)
+    assert m, f"CLI çıktısında davet bağlantısı yok: {r.stdout[-400:]}"
+    api = Api(fresh.base_url)
+    try:
+        info = ok(api.invite_info(token_from_link(m.group(1))))
+        assert info["kind"] == "admin" and info["center_name"] == "QA Merkezi"
+        assert info["inviter_name"] == "OneLittleStep", info
+    finally:
+        api.close()

@@ -11,7 +11,7 @@ import sqlite3
 import httpx
 import pytest
 
-from lib.api import DEMO_EMAILS, Api, assert_error, ok, unique_email
+from lib.api import DEMO_EMAILS, Api, assert_error, ok, token_from_link, unique_email
 
 
 def _set_cookie(resp: httpx.Response) -> str:
@@ -243,6 +243,7 @@ def test_outbox_404_in_live(server_factory, api_factory):
     try:
         s = server_factory(extra_env={
             "APP_MODE": "live", "OPENROUTER_API_KEY": "sk-or-qa-dummy-not-real",
+            "GLIMMER_MODEL": "qa/dummy-vision", "SPARK_MODEL": "qa/dummy-text",
             "SESSION_SECRET": "qa-live-session-secret-0123456789abcdef",
         })
     except RuntimeError as e:
@@ -252,15 +253,38 @@ def test_outbox_404_in_live(server_factory, api_factory):
 
 
 @pytest.mark.fresh
-def test_resend_mode_log_has_no_code_or_token(server_factory, api_factory):
-    """MAIL_MODE=resend: gönderim (sahte anahtarla) başarısız olsa da istek 202/201 döner, log'a kod/token yazılmaz."""
-    s = server_factory(extra_env={"MAIL_MODE": "resend", "RESEND_API_KEY": "re_qa_dummy_not_real"})
+def test_resend_ignored_in_mock(server_factory, api_factory):
+    """Backend tasarımı: mock modda MAIL_MODE=resend yok sayılır, mail console/outbox'a gider."""
+    s = server_factory(extra_env={
+        "MAIL_MODE": "resend", "RESEND_API_KEY": "re_qa_dummy_not_real", "MAIL_FROM": "OneLittleStep <qa@qa.test>",
+    })
     api = api_factory(s.base_url)
-    r = api.request_code(DEMO_EMAILS["parent"])
-    assert r.status_code == 202, r.text
+    ok(api.request_code(DEMO_EMAILS["parent"]), 202)
+    assert api.last_mail(DEMO_EMAILS["parent"], "code")
+
+
+@pytest.mark.fresh
+def test_resend_mode_log_has_no_code_or_token(server_factory, api_factory):
+    """APP_MODE=live + MAIL_MODE=resend: Resend isteği HTTPS_PROXY ile kapalı yerel porta yönlendirilir
+    (makineden dışarı istek çıkmaz), gönderim başarısız olur; yanıtlar yine 202/201, log'da kod/token yok."""
+    try:
+        s = server_factory(extra_env={
+            "APP_MODE": "live", "OPENROUTER_API_KEY": "sk-or-qa-dummy-not-real",
+            "GLIMMER_MODEL": "qa/dummy-vision", "SPARK_MODEL": "qa/dummy-text",
+            "SESSION_SECRET": "qa-live-session-secret-0123456789abcdef",
+            "MAIL_MODE": "resend", "RESEND_API_KEY": "re_qa_dummy_not_real", "MAIL_FROM": "OneLittleStep <qa@qa.test>",
+            "HTTPS_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9", "NO_PROXY": "127.0.0.1,localhost",
+        })
+    except RuntimeError as e:
+        pytest.skip(f"live+resend sunucu açılamadı: {str(e)[-300:]}")
+    api = api_factory(s.base_url)
+    assert ok(api.get("/health"))["mode"] == "live"
+    assert api.request_code(DEMO_EMAILS["parent"]).status_code == 202
     t = api_factory(s.base_url).login_teacher()
     inv = ok(t.invite_parent("s_demo2", unique_email("resend")), 201)
-    token = inv["link"].rsplit("/davet/", 1)[1]
+    token = token_from_link(inv["link"])
     log = s.read_log()
+    assert "mail mode=resend" in log, "resend yolu çalışmadı"
+    assert "mail_error" in log, "gönderim hatası log'a mail_error olarak düşmeli"
     assert token not in log, "davet token'ı log'da"
-    assert not re.search(r"kodunuz:\s*\d{6}", log), "giriş kodu log'da"
+    assert not re.search(r"code=\d{6}|kodunuz:\s*\d{6}", log), "giriş kodu log'da"

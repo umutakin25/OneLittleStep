@@ -166,7 +166,8 @@ def test_dashboard_shape(shared_server, api_factory):
     ids = [s["id"] for s in d["students"]]
     assert "s_demo" in ids and "s_other" not in ids
     s = demo_student(d)
-    assert set(s) >= {"id", "label", "invite_code", "profile", "week_report"}
+    assert set(s) >= {"id", "label", "parents", "invites", "profile", "week_report"}  # v4 Student
+    assert "invite_code" not in s, "v4: öğrenci davet kodu kalktı"
     assert s["label"] == "Deniz"
 
 

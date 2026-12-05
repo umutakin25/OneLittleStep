@@ -2,6 +2,49 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 8 · Sözleşme v4 (e-postalı giriş, davetler), main @ `c0dc4bf`: `qa/v4` (2026-12-05)
+
+`qa/v4` dalına `origin/main` @ `c0dc4bf900336cd2b8fe995f9da864a5f463e328` birleştirildi (backend v4 PR #17 `1155b38`). **Frontend v4 henüz yok** (main'deki frontend v3.1 giriş ekranıyla derlendi).
+
+Test altyapısı v4'e taşındı: yardımcı girişler `POST /auth/demo` (test sunucusunda `DEMO_MODE=true`, `MAIL_MODE=console`, `APP_PUBLIC_URL`), veli kaydı öğretmen davetiyle; kod ve bağlantı `GET /test/outbox`'tan. Eski `test_10_session.py` (kodla giriş, QR) kaldırıldı, yerine `api/test_10_auth_v4.py`, `api/test_15_invites_v4.py`, `e2e/test_v4_auth_ui.py`.
+
+| Adım | Sonuç |
+|---|---|
+| `pytest` (backend birim) | 267 geçti |
+| `pytest -q api` (qa) | **195 geçti, 0 kaldı, 2 xfail** (S-1, B-1) |
+| `pytest -q e2e` (qa, frontend v3.1) | 19 geçti, **18 kaldı** — hepsi v4 arayüzü gerektiriyor (frontend PR'ı bekleniyor) |
+
+### v4 API kontrolleri (mock)
+
+| Kontrol | Durum |
+|---|---|
+| Kodla giriş üç rol (`ayse@`, `elif@`, `yonetici@demo.test`); 6 haneli kod outbox'ta; `{role, name}`; `GET /session` `{role, name, email}`; çerez HttpOnly + SameSite=Lax; Max-Age veli 30 gün, öğretmen/yönetici 7 gün | geçti |
+| Yanlış kod, ikinci kullanım, yeni kod sonrası eski kod, 5 yanlıştan sonra doğru kod (6. deneme), süresi dolmuş kod (`login_codes.expires_at` geçmişe) → hep 401 `INVALID_CODE` | geçti |
+| Kayıtsız adres 202 `{ok: true}`, outbox'a mail yok; adres büyük harf/boşlukla eşleniyor; kod SQLite'ta düz metin değil | geçti |
+| Aynı adrese 4. kod isteği 429 `RATE_LIMITED` + `Retry-After` (varsayılan sınırlarla) | geçti |
+| Kod mailinde çocuk verisi yok (Deniz/Ela/öğrenci ID) | geçti |
+| `/auth/demo` üç hesap; `DEMO_MODE=false` → 404 ve `health.demo_mode: false`; `/test/outbox` live'da 404 | geçti |
+| `MAIL_MODE=resend` mock'ta yok sayılıyor (tasarım: console/outbox). **live + resend** (Resend isteği `HTTPS_PROXY` ile kapalı yerel porta; makineden dışarı istek yok): 202/201, log'da `mail_error`, **kod ve token yok** | geçti |
+| Eski `POST /session`, `POST /parent/register` → 404/405 | geçti |
+| Veli daveti: 201 Invite (`kind: parent`, `pending`, `link` = `APP_PUBLIC_URL/davet/{token}`, token ≥ 32 karakter), outbox'ta aynı bağlantı, bekleyende `link: null`; `GET /invites/{token}` ("Elif Hanım", "Ela"); kabul 201, `onboarding_completed: false`; ikinci kabul/bilgi 404 `INVITE_INVALID` | geçti |
+| Kabulde e-posta değiştirilemiyor; iptal edilen, süresi dolmuş (`invites.expires_at`), bilinmeyen token → 404; aynı adrese yeni davet eskisini iptal ediyor | geçti |
+| Mevcut hesaba (veli/öğretmen/yönetici, büyük harfle de) davet 409 `EMAIL_IN_USE`; geçersiz e-posta 422 | geçti |
+| Öğretmen öğrenci ekler (`label` 1–40, boş/41 → 422); yönetici öğretmen davet eder, kabul eden öğretmen yalnız kendi öğrencisini görür; yönetici listesinde öğrenci verisi yok; yönetici davet iptali | geçti |
+| Yetki zinciri: `c_other` yöneticisi/öğretmeni Demo merkezinin öğretmen, öğrenci, veli ve davetlerine 404; demo öğretmen `s_other`'a davet 404; veli admin/öğretmen uçlarında 403; öğretmen admin uçlarında 403 | geçti |
+| Pasifleştirilen öğretmenin oturumu 401, yeni kod maili gitmiyor, öğrencileri veritabanında kalıyor; çıkarılan velinin oturumu 401 | geçti |
+| CLI `create-center`: yönetici daveti, `inviter_name: "OneLittleStep"`, `center_name` doğru | geçti |
+| Mevcut akış testleri (fotoğraf, plan, sonuç, rapor, çok öğrenci, uyarlama) v4 girişiyle | geçti |
+
+### Bulgular
+
+**B-1 · Backend · Çıkarılan velinin adresine yeniden davet 409 dönüyor.** `c0dc4bf` dokümanı (PR #17 birleştikten sonra): "öğretmenin çıkardığı velinin adresine yeni veli daveti 201 ve kabulde aynı hesap yeniden bağlanır". Backend `1155b38` hâlâ 409 `EMAIL_IN_USE` döndürüyor. Test: `api/test_15_invites_v4.py::test_removed_parent_email_can_be_reinvited` (xfail, `strict=False`; backend uygulayınca XPASS olur).
+
+**Q-2 · QA (düzeltildi).** İlk koşuda 3 test benim tarafımdan kaldı: `MAIL_FROM` verilmemişti; bir test ön tanımadan önce `/parent/attempts` istedi (backend doğru şekilde 403 `ONBOARDING_REQUIRED`); `test_dashboard_shape` v3'teki `invite_code` alanını arıyordu (v4 Student: `parents`, `invites`). Düzeltildi.
+
+### Arayüz (bekliyor)
+
+Kalan 18 e2e testi frontend v4'ü gerektiriyor: mail koduyla giriş (3 rol, yanlış kod mesajı, "E-postayı değiştir", alan nitelikleri), "Demo hesapları" bölümü (açık/kapalı), `/davet/{token}` (veli → `/tanisma`, öğretmen → `/ogretmen`, geçersiz davet mesajı), öğretmen "Öğrenci ekle" / "Veli davet et" / "Çıkar" / "İptal", yönetici "Öğretmen davet et" / "Erişimi kapat"; ayrıca UI girişi kullanan 4 eski akış testi. Seçiciler `docs/01-FRONTEND.md` metinlerinden; frontend PR'ı gelince koşulacak.
+
 ## Canlı prova 3 · Aynı masa 3 çekim, tünel (2026-12-05) · **live**
 
 Sunucu: Eyüphan'ın tüneli, `mode: live`, main @ `f2c5b40` sonrası (PR #13 L-1/L-2). Komut: `live_probe.py --photo <çekim> --skip-notes`. Gerçek fotoğraflar repoya eklenmedi.
