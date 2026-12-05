@@ -26,6 +26,7 @@ DEFAULT_CODES = {
     "TEACHER_CODE": "246810",
     "PARENT_CODE": "135790",
     "INVITE_CODE": "DENIZ2026",
+    "INVITE_CODE_2": "ELA2026",  # v3.1 çok öğrenci: s_demo2 ("Ela")
 }
 
 

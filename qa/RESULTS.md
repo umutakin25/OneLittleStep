@@ -2,6 +2,43 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 5 · Çok öğrenci, main @ `3d6e7df`: `qa/e2e` (2026-12-05)
+
+`qa/e2e` dalına `origin/main` @ `3d6e7df43c5515ddb2a4d21c7b230748aba10547` birleştirildi (backend PR #11 çok öğrenci, frontend PR #12 "13 Öğrencilerim", L-1/L-2 dokümanları).
+
+| Adım | Sonuç |
+|---|---|
+| `npm run build` / `npm test` | geçti / 48 geçti |
+| `pytest` (backend birim) | 168 geçti |
+| `pytest -q` (qa: api + e2e) | **179 geçti, 0 kaldı, 1 xfail (S-1)** |
+
+| Kontrol | Test | Mod | Durum |
+|---|---|---|---|
+| `GET /teacher/dashboard` iki öğrenci (`s_demo` Deniz, `s_demo2` Ela), `s_other` yok; Ela'nın davet kodu `INVITE_CODE_2` | `api/test_90_multi_student.py::test_dashboard_lists_two_students_not_other` | mock | geçti |
+| `INVITE_CODE_2` (ELA2026) velisinin denemeleri `student_id: s_demo2`; Ayşe Hanım'ın `GET /parent/attempts` listesinde yok, tersi de; her Attempt'te `student_id`; öğretmen panelinde doğru öğrenciye bağlı; haftalık raporlar ayrı ve veli ana sayfasıyla aynı | `test_attempts_are_separated_by_student` | mock | geçti |
+| Ela'nın velisi Deniz'in planına sonuç yazamaz (403/404) | `test_ela_parent_cannot_use_deniz_plan` | mock | geçti |
+| Arayüz: Ela'nın "Son denemeler" bölümünde Deniz'in denemesi yok (ve tersi), başka öğretmenin öğrencisi (Ece) görünmüyor | `e2e/test_ui.py::test_teacher_student_blocks_separate_attempts` | mock | geçti |
+
+- İki eski arayüz testi (`test_main_flow_button_path`, `test_teacher_invite_qr_and_note`) iki öğrenci bloğu yüzünden "strict mode" ile kaldı (aynı metin/düğme iki blokta). Uygulama hatası değil; seçiciler Deniz'in bloğuna (`article[aria-labelledby="st-s_demo"]`) daraltıldı, geçiyor.
+- **N-1 kapandı:** `hazards.v1.json` içinde `h_small_part` artık `exclude`.
+- **L-1 (bekliyor):** `h_electric` ve anahtar kelime ağı main'de henüz yok (yalnız doküman). Backend birim testleri ("Şarj adaptörü" → `h_electric`, "Pil" → rejected) backend PR'ı birleşince doğrulanacak; ardından canlı tekrar.
+- "Yanlış mı tanındı? Listeden seç" (08 ekranı) UI testi frontend PR'ı gelince yazılacak.
+
+## Güvenlik taraması · Bütün git geçmişi (2026-12-05)
+
+Kapsam: 72 commit, bütün yerel ve uzak dallar (`git log --all -p`). gitleaks kurulu değil; aynı kalıplar `grep` ile tarandı.
+
+| Kontrol | Sonuç |
+|---|---|
+| `sk-or-…`, `OPENROUTER_API_KEY=<değer>`, `Bearer …`, `ghp_`/`github_pat_`, AWS anahtarı, özel anahtar (`BEGIN … PRIVATE KEY`) | **yok** |
+| `.env` (örnek dışı), `*.db`, `*.sqlite*`, `*.pem`, `*.key`, credentials | **yok**; yalnız `backend/.env.example`, `frontend/.env.example` (anahtar alanları her sürümde boş) |
+| Gerçek fotoğraf | **yok**: yalnız `qa/fixtures/photos/*` (sentetik, `make_photos.py`) ve `frontend/public/icons/*`; hiçbirinde EXIF/kamera/GPS izi yok. Canlı provadaki gerçek masa fotoğrafı repoya eklenmedi |
+| `.gitignore` | `.env`, `.env.*` (örnek hariç), `*.db*`, `*.sqlite*`, `.venv/` kapsanıyor |
+
+**Public öncesi notlar (koordinatöre):**
+- **G-1 · Demo kodları public olacak.** `.env.example` dosyalarında `TEACHER_CODE=246810`, `PARENT_CODE=135790`, `INVITE_CODE=DENIZ2026`, `INVITE_CODE_2=ELA2026` duruyor (mock varsayılanları). Canlı demo sunucusu bu kodlarla açıksa repo public olunca herkes öğretmen/veli olarak girebilir ve canlı modeli (ekip anahtarıyla) çağırabilir. Öneri: sahnedeki live sunucuda farklı kodlar ve yeni `SESSION_SECRET`.
+- **G-2 · Commit yazar e-postaları (bilgi).** Commit meta verisinde ekipten 4 kişinin kişisel e-posta adresi yazar olarak görünüyor; repo public olunca bunlar da görünür. Geçmiş yeniden yazılmadan değişmez; istenirse ileride GitHub'ın "noreply" adresi kullanılabilir. 12 commit mesajında Claude oturum bağlantısı (`claude.ai/code/session_…`) var; gizli değil, yalnız bilgi.
+
 ## Canlı prova 1 · Gerçek masa fotoğrafı, tünel (2026-12-05) · **live**
 
 | Öğe | Değer |

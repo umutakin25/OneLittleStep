@@ -91,7 +91,7 @@ def test_main_flow_button_path(parent_page: Page, teacher_page: Page, base):
     p, t = parent_page, teacher_page
     ui.login_parent_ui(p, base, PARENT_CODE)
     ui.login_teacher_ui(t, base, TEACHER_CODE)
-    expect(t.get_by_text("Henüz deneme yok")).to_be_visible()
+    expect(ui.student_block(t, "s_demo").get_by_text("Henüz deneme yok")).to_be_visible()
 
     posts = _attempt_posts(p)
     ui.upload(p, "safe_", via="camera")
@@ -374,16 +374,48 @@ def test_double_click_single_attempt(parent_page: Page, base):
 
 
 # ---------------------------------------------------------------- öğretmen
+def test_teacher_student_blocks_separate_attempts(teacher_page: Page, base):
+    """v3.1 çok öğrenci: Ela'nın bloğunda Deniz'in denemesi, Deniz'in bloğunda Ela'nınki görünmez."""
+    from lib.api import Api, answers_with, ok
+
+    deniz_p = Api(base).login_demo_parent()
+    ela_p = Api(base)
+    try:
+        ok(ela_p.register("Ela'nın Velisi", invite=env_code("INVITE_CODE_2")), 201)
+        ok(ela_p.submit_onboarding(answers_with()))
+        ok(deniz_p.attempt(deniz_p.photo_plan("safe_")["id"], outcome="assisted"), 201)
+        ok(ela_p.attempt(ela_p.photo_plan("pair_")["id"], outcome="independent"), 201)
+    finally:
+        deniz_p.close()
+        ela_p.close()
+
+    t = teacher_page
+    ui.login_teacher_ui(t, base, TEACHER_CODE)
+    deniz, ela = ui.student_block(t, "s_demo"), ui.student_block(t, "s_demo2")
+    expect(deniz.get_by_role("heading", name="Deniz")).to_be_visible()
+    expect(ela.get_by_role("heading", name="Ela")).to_be_visible()
+    # yalnız "Son denemeler" bölümü (haftalık rapor özetinde her etiket 0 sayısıyla da geçer)
+    deniz_att = t.locator('section[aria-labelledby="att-s_demo"]')
+    ela_att = t.locator('section[aria-labelledby="att-s_demo2"]')
+    expect(deniz_att.get_by_text("Yardımla yaptı")).to_have_count(1)
+    expect(ela_att.get_by_text("Tamamen kendi yaptı")).to_have_count(1)
+    expect(ela_att.get_by_text("Yardımla yaptı")).to_have_count(0)
+    expect(deniz_att.get_by_text("Tamamen kendi yaptı")).to_have_count(0)
+    expect(ela_att.get_by_text("Henüz deneme yok")).to_have_count(0)
+    expect(t.get_by_text("Ece")).to_have_count(0)  # başka öğretmenin öğrencisi
+
+
 def test_teacher_invite_qr_and_note(teacher_page: Page, parent_page: Page, base):
     t, p = teacher_page, parent_page
     ui.login_teacher_ui(t, base, TEACHER_CODE)
-    ui.btn(t, "Davet").first.click()
+    deniz = ui.student_block(t, "s_demo")
+    ui.btn(deniz, "Davet").click()
     expect(t.get_by_text(INVITE).first).to_be_visible()
     expect(t.locator("canvas, svg, img").first).to_be_visible()
     t.keyboard.press("Escape")
     text = "Playwright öğretmen notu"
-    t.get_by_role("textbox").first.fill(text)
-    ui.btn(t, "^Gönder$").click()
+    deniz.get_by_role("textbox").fill(text)
+    ui.btn(deniz, "^Gönder$").click()
     expect(t.get_by_text(text).first).to_be_visible()
     ui.login_api(p, base, "parent", PARENT_CODE)
     p.goto(base + "/ebeveyn")

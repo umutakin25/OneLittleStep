@@ -96,6 +96,11 @@ def choose_result(page: Page, label: str) -> None:
     page.get_by_role("radio", name=re.compile(label, re.I)).or_(page.get_by_text(label, exact=True)).first.click()
 
 
+def student_block(page: Page, student_id: str):
+    """13 Öğrencilerim: tek öğrencinin bloğu (article[aria-labelledby=st-<id>])."""
+    return page.locator(f'article[aria-labelledby="st-{student_id}"]')
+
+
 def saved(page: Page) -> None:
     expect(page.get_by_text("Kaydedildi").first).to_be_visible(timeout=15000)
 
