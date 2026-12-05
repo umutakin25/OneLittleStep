@@ -87,7 +87,7 @@ Seed (kurgusal, e-postalar `.test`): işletme `c_demo` "Demo Rehabilitasyon Merk
 
 ## Giriş ve davetler (v4)
 
-- Giriş: `POST /auth/request-code {email}` (her durumda 202) → maildeki 6 haneli kod → `POST /auth/verify-code {email, code}`. Kod 10 dakika, tek kullanımlık, en fazla 5 yanlış deneme; yeni kod eskisini geçersiz kılar. Mock'ta kod `GET /api/v1/test/outbox` içinde görünür.
+- Giriş: `POST /auth/request-code {email}` (her durumda 202) → maildeki 6 haneli kod → `POST /auth/verify-code {email, code}`. Kod 10 dakika, tek kullanımlık, en fazla 5 yanlış deneme; yeni kod eskisini geçersiz kılar. Hız sınırı: aynı adrese 15 dakikada 3 kod, aynı IP'den 15 dakikada `AUTH_IP_LIMIT` istek (varsayılan 60; etkinlikte herkes aynı WiFi'dan bağlanıyorsa artırın). Mock'ta kod `GET /api/v1/test/outbox` içinde görünür.
 - İlk işletme ve yönetici arayüzden oluşturulmaz:
 
 ```powershell
@@ -158,4 +158,4 @@ content/         sürümlü demo katalog (uzman incelemesinden geçmemiştir)
 - Glimmer (v3.1, yarı açık tanıma): model en fazla 8 nesneyi `{name, phrase, phrase_acc, size, graspable, kind, hazard_ids, catalog_id}` olarak bildirir; karar `app/ai/vision.py::decide_analysis` içindeki 6 adımlık sunucu kuralıyla verilir. Katalogda olmayan nesneler için `d_` ile başlayan dinamik malzemeler oluşur; analiz kaydında (`analyses.dynamic_materials`) 15 dakika tutulur, planlar malzeme adlarının kopyasını (`plans.materials`) saklar. Şüpheli `phrase_acc` yerine adımlarda "{phrase} nesnesini" kullanılır.
 - `excluded` etiketinde nesne adı yalnız ad doğrulamasından geçerse gösterilir; geçmezse tehlike etiketi ya da "Küçük nesne" / "Boyutu belirsiz nesne" yazılır.
 - Eski veritabanlarına yeni sütunlar ve v4 tabloları başlangıçta otomatik eklenir (`app/db.py::migrate`, `migrate_data`).
-- E-postası başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner; öğretmenin çıkardığı velinin adresi de hesabında kalır (yeniden davet v4 kapsamı dışında).
+- E-postası başka bir hesapta kullanılan adrese davet 409 `EMAIL_IN_USE` döner. İstisna: hiçbir öğrenciye aktif bağı kalmamış (öğretmenin çıkardığı) velinin adresine veli daveti 201 döner; kabulde aynı hesap yeni öğrenciye bağlanır, adı güncellenir. Ön tanıma velinin o anki öğrencisine aittir: başka bir çocuğa bağlanan veli ön tanımayı yeniden doldurur.

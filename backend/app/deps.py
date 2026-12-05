@@ -103,7 +103,8 @@ require_parent_any = _require_role("parent")
 
 def require_parent(sess: Session = Depends(require_parent_any), conn: sqlite3.Connection = Depends(get_db)) -> Session:
     """Ön tanıması tamamlanmış veli."""
-    if conn.execute("SELECT 1 FROM profiles WHERE parent_id = ?", (sess.parent_id,)).fetchone() is None:
+    if conn.execute("SELECT 1 FROM profiles WHERE parent_id = ? AND student_id = ?",
+                    (sess.parent_id, sess.student_id)).fetchone() is None:
         raise ApiError(403, "ONBOARDING_REQUIRED", "Önce kısa ön tanıma formunu doldurun.")
     return sess
 
