@@ -94,8 +94,25 @@ KEYWORD_ROOTS: tuple[tuple[str, str], ...] = (
     ("uzatma", "h_electric"),
     ("elektrik", "h_electric"),
     ("kablo", "h_electric"),
+    # L-3: kesici, ilaç, kimyasal (kalem kutusu, kalemlik gibi kaplar da tutarlı olarak elenir)
+    ("makas", "h_scissors"),
+    ("bıçak", "h_knife"),
+    ("bıçağ", "h_knife"),  # ünsüz yumuşaması: "bıçağı"
+    ("kalem", "h_sharp"),
+    ("jilet", "h_sharp"),
+    ("iğne", "h_sharp"),
+    ("maket", "h_sharp"),
+    ("çivi", "h_sharp"),
+    ("vida", "h_sharp"),
+    ("ilaç", "h_medicine"),
+    ("ilac", "h_medicine"),  # ünsüz yumuşaması: "ilacı"
+    ("deterjan", "h_chemical"),
+    ("temizlik", "h_chemical"),
 )
-KEYWORD_PHRASES: tuple[tuple[str, str], ...] = (("bozuk para", "h_coin"),)
+KEYWORD_PHRASES: tuple[tuple[str, str], ...] = (
+    ("bozuk para", "h_coin"),
+    ("çamaşır suyu", "h_chemical"),
+)
 
 
 def keyword_hazards(name: str) -> list[str]:
@@ -112,9 +129,27 @@ def keyword_hazards(name: str) -> list[str]:
     return found
 
 
-def apply_keyword_net(o: GlimmerObject) -> GlimmerObject:
+def apply_keyword_net(o: GlimmerObject) -> tuple[GlimmerObject, list[str]]:
+    """Nesneyi ve yalnız anahtar kelimeden gelen (modelde olmayan) tehlikeleri döner."""
     extra = [h for h in keyword_hazards(o.name) if h not in o.hazard_ids]
-    return o.model_copy(update={"hazard_ids": o.hazard_ids + extra}) if extra else o
+    return (o.model_copy(update={"hazard_ids": o.hazard_ids + extra}) if extra else o), extra
+
+
+# L-2b: catalog_id boşsa ve ad bir takma adı içeriyorsa (adda "cam" yoksa) katalog nesnesine eşle,
+# h_glass düşür. "Cam bardak" gibi adlara dokunulmaz (güvenli yön).
+def apply_aliases(cat: Catalog, o: GlimmerObject) -> GlimmerObject:
+    if o.catalog_id is not None:
+        return o
+    words = tr_lower(o.name).split()
+    if any(w.startswith("cam") for w in words):
+        return o
+    joined = " ".join(words)
+    for mid in cat.material_order:
+        if any(tr_lower(a) in joined for a in cat.materials[mid].get("aliases", ())):
+            return o.model_copy(update={
+                "catalog_id": mid, "hazard_ids": [h for h in o.hazard_ids if h != "h_glass"],
+            })
+    return o
 
 
 def decide_analysis(
@@ -129,7 +164,11 @@ def decide_analysis(
             return AnalysisResult("manual_required", "INVALID_MODEL_OUTPUT")
 
     # 0) anahtar kelime ağı: modelin tehlike işaretinden bağımsız, ada bakar
-    objects = [apply_keyword_net(o) for o in objects]
+    netted = [apply_keyword_net(o) for o in objects]
+    objects = [o for o, _ in netted]
+    keyword_only = [kw for _, kw in netted]
+    # L-2b: takma adla katalog eşleşmesi (0. kuraldan sonra)
+    objects = [apply_aliases(cat, o) for o in objects]
 
     # 1) reject tehlikesi → rejected / UNSAFE_OBJECT
     if any(group(h) == "reject" for h in out.hazards) or any(
@@ -147,11 +186,15 @@ def decide_analysis(
 
     size_labels = {"size_small": "Küçük nesne", "size_unsure": "Boyutu belirsiz nesne"}
     remaining: list[GlimmerObject] = []
-    for o in objects:
+    for o, kw in zip(objects, keyword_only):
         # 2) exclude tehlikesi, small ya da unsure → excluded
-        ex_h = next((h for h in o.hazard_ids if group(h) == "exclude"), None)
-        if ex_h or o.size in ("small", "unsure"):
-            eid = ex_h or f"size_{o.size}"
+        # id önceliği: modelin exclude tehlikesi, sonra size_small/size_unsure, en son anahtar kelime tehlikesi.
+        model_ex = next((h for h in o.hazard_ids if group(h) == "exclude" and h not in kw), None)
+        kw_ex = next((h for h in kw if group(h) == "exclude"), None)
+        size_ex = f"size_{o.size}" if o.size in ("small", "unsure") else None
+        eid = model_ex or size_ex or kw_ex
+        if eid:
+            ex_h = eid if eid in cat.hazards else None
             # Ad yalnız doğrulanırsa gösterilir; aksi halde tehlike/boyut etiketi.
             label = o.name.strip() if valid_name(o.name) else (cat.hazards[ex_h]["label"] if ex_h else size_labels[eid])
             add_excluded(eid, label)
@@ -230,7 +273,10 @@ def glimmer_schema(cat: Catalog) -> dict:
 
 
 def _system_prompt(cat: Catalog) -> str:
-    mats = "\n".join(f"- {m['id']}: {m['label']}" for m in cat.materials.values())
+    mats = "\n".join(
+        f"- {m['id']}: {m['label']}" + (f" (also called: {', '.join(m['aliases'])})" if m.get("aliases") else "")
+        for m in cat.materials.values()
+    )
     hz = "\n".join(f"- {h['id']}: {h['label']}" for h in cat.hazards.values())
     return (
         "You are a safety-first object detector for a home activity app for young children (Turkish UI).\n"
@@ -258,7 +304,11 @@ def _system_prompt(cat: Catalog) -> str:
         "containers, or containers whose material you cannot tell, do not get h_glass. Every electrical "
         "device, corded or cordless, and every charger/adapter, plug, socket and extension cord carries "
         "h_electric. Cables, strings and cords carry h_cord, and so do objects with an attached cable "
-        "(headphones, chargers, lamps).\n\n"
+        "(headphones, chargers, lamps).\n"
+        "If a sharp or small object is visible inside a closed container, give that hazard to the container "
+        "itself too (e.g. a transparent pencil case with pens carries h_sharp).\n"
+        "Folyo kapaklı, kare ağızlı tek kullanımlık su bardakları (Türkiye'de 'bardak su') plastiktir; "
+        "m_cup ile eşleşir, h_glass almaz, yoğurt kabı değildir.\n\n"
         f"CATALOG:\n{mats}\n\nHAZARDS:\n{hz}\n\n"
         "Return only the JSON object."
     )
