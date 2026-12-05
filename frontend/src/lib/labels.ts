@@ -1,4 +1,4 @@
-import type { Outcome, PlanSource, ReasonCode, SupportLevel } from '../api/types';
+import type { Approach, Outcome, PlanSource, ReasonCode, SupportLevel } from '../api/types';
 
 // Sözleşmedeki sabit etiket tabloları.
 export const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -22,6 +22,15 @@ export const OBSERVATION_LABEL: Record<string, string> = {
 export const SUPPORT_LABEL: Record<SupportLevel, string> = {
   verbal: 'Sözel yönerge',
   modeling_allowed: 'Gösterme serbest',
+};
+
+/** v5: plan kartındaki küçük yaklaşım etiketi. */
+export const APPROACH_LABEL: Record<Approach, string> = {
+  verbal: 'Sözel yönerge',
+  model: 'Model olma',
+  choice: 'Seçim yapma',
+  imitation: 'Taklit',
+  play: 'Oyun içinde',
 };
 
 export const SOURCE_TEXT: Record<PlanSource, string> = {

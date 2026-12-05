@@ -1062,6 +1062,19 @@ details > summary {
 .plan-card h2 {
   font-size: 1.35rem;
 }
+.plan-approach {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.plan-note-badge {
+  margin: 8px 0 0;
+}
+.plan-note-badge .pill {
+  font-size: 0.8rem;
+  padding: 3px 10px;
+}
 .steps {
   list-style: none;
   display: flex;
