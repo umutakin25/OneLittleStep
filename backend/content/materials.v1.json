@@ -57,7 +57,13 @@
         "graspable"
       ],
       "phrase": "bardak",
-      "phrase_acc": "bardağı"
+      "phrase_acc": "bardağı",
+      "aliases": [
+        "bardak su",
+        "folyo kapaklı su bardağı",
+        "tek kullanımlık plastik bardak",
+        "yoğurt kabı"
+      ]
     },
     {
       "id": "m_sock_pair",
