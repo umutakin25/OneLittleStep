@@ -1,4 +1,4 @@
-"""Mock modda sözleşme v3 uç noktaları."""
+"""Mock modda sözleşme v4 uç noktaları (giriş/davet ayrıntıları test_auth.py içinde)."""
 from __future__ import annotations
 
 import io
@@ -9,7 +9,9 @@ import threading
 import pytest
 from PIL import Image
 
-from conftest import INVITE, INVITE2, ORIGIN, TEACHER, _client, jpeg_bytes, plan, upload
+from conftest import (
+    ORIGIN, PARENT_EMAIL, TEACHER_EMAIL, _client, jpeg_bytes, last_mail, logged_in, login, plan, upload,
+)
 
 ALL_ANSWERS = {
     "q_age_band": "5_6", "q_communication": "unknown", "q_one_step": "yes", "q_matching": "sometimes",
@@ -25,7 +27,7 @@ def answers_body(d=ALL_ANSWERS, consent=True):
 # --- Genel / oturum ----------------------------------------------------------
 
 def test_health(anon):
-    assert anon.get("/api/v1/health").json() == {"status": "ok", "mode": "mock"}
+    assert anon.get("/api/v1/health").json() == {"status": "ok", "mode": "mock", "demo_mode": False}
 
 
 def test_error_body_shape_and_unauth(anon):
@@ -34,20 +36,34 @@ def test_error_body_shape_and_unauth(anon):
     assert r.json() == {"error": {"code": "UNAUTHENTICATED", "message": r.json()["error"]["message"]}}
 
 
-def test_wrong_role_is_403(parent, teacher):
+def test_wrong_role_is_403(parent, teacher, admin):
     assert parent.get("/api/v1/teacher/dashboard").status_code == 403
     assert teacher.get("/api/v1/parent/home").status_code == 403
+    assert admin.get("/api/v1/parent/home").status_code == 403
+    assert admin.get("/api/v1/teacher/dashboard").status_code == 403
+    assert teacher.get("/api/v1/admin/teachers").status_code == 403
+    assert parent.get("/api/v1/admin/teachers").status_code == 403
 
 
-def test_invalid_access_code(anon):
-    r = anon.post("/api/v1/session", json={"role": "parent", "access_code": "000000"})
-    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_ACCESS_CODE"
+def test_old_code_endpoints_removed(anon):
+    assert anon.post("/api/v1/session", json={"role": "parent", "access_code": "135790"}).status_code in (404, 405)
+    assert anon.post("/api/v1/parent/register", json={"invite_code": "X", "parent_name": "Y"}).status_code == 404
 
 
-def test_teacher_cookie_attributes(anon):
-    r = anon.post("/api/v1/session", json={"role": "teacher", "access_code": TEACHER})
+def test_cookie_attributes(app, anon):
+    c = _client(app)
+    from conftest import reset_auth_limits
+    reset_auth_limits(app)
+    c.post("/api/v1/auth/request-code", json={"email": TEACHER_EMAIL})
+    code = last_mail(app, TEACHER_EMAIL, "login_code")["code"]
+    r = c.post("/api/v1/auth/verify-code", json={"email": TEACHER_EMAIL, "code": code})
     sc = r.headers["set-cookie"]
-    assert "HttpOnly" in sc and "SameSite=lax" in sc and "Max-Age=43200" in sc and "Secure" not in sc
+    assert "HttpOnly" in sc and "SameSite=lax" in sc and "Max-Age=604800" in sc and "Secure" not in sc
+    reset_auth_limits(app)
+    anon.post("/api/v1/auth/request-code", json={"email": PARENT_EMAIL})
+    code = last_mail(app, PARENT_EMAIL, "login_code")["code"]
+    r = anon.post("/api/v1/auth/verify-code", json={"email": PARENT_EMAIL, "code": code})
+    assert "Max-Age=2592000" in r.headers["set-cookie"]
 
 
 def test_logout(parent):
@@ -66,8 +82,11 @@ def test_origin_check(parent):
 def test_cookie_secure_flag(tmp_path):
     from conftest import make_settings
     from app.main import create_app
-    c = _client(create_app(make_settings(tmp_path, COOKIE_SECURE="true")))
-    r = c.post("/api/v1/session", json={"role": "teacher", "access_code": TEACHER})
+    app = create_app(make_settings(tmp_path, COOKIE_SECURE="true"))
+    c = _client(app)
+    c.post("/api/v1/auth/request-code", json={"email": TEACHER_EMAIL})
+    code = last_mail(app, TEACHER_EMAIL, "login_code")["code"]
+    r = c.post("/api/v1/auth/verify-code", json={"email": TEACHER_EMAIL, "code": code})
     assert "Secure" in r.headers["set-cookie"]
 
 
@@ -75,34 +94,33 @@ def test_rate_limit(tmp_path):
     from conftest import make_settings
     from app.main import create_app
     c = _client(create_app(make_settings(tmp_path, RATE_LIMIT_PER_MIN="3")))
-    codes = [c.post("/api/v1/session", json={"role": "parent", "access_code": "x"}).status_code for _ in range(4)]
-    assert codes == [401, 401, 401, 429]
+    codes = [c.get("/api/v1/invites/yok").status_code for _ in range(4)]
+    assert codes == [404, 404, 404, 429]
 
 
 def test_no_assignment_endpoint(teacher):
     assert teacher.post("/api/v1/teacher/assignments", json={}).status_code in (404, 405)
 
 
-# --- Kayıt ve ön tanıma --------------------------------------------------------
+# --- Veli daveti ve ön tanıma -----------------------------------------------------
 
-def register(client, invite=INVITE, name="Test Veli"):
-    return client.post("/api/v1/parent/register", json={"invite_code": invite, "parent_name": name})
+def invite_parent(app, teacher, student_id="s_demo2", email="yeni.veli@ornek.test", name="Test Veli"):
+    """Öğretmen daveti → kabul. Davet edilen velinin istemcisini döner."""
+    r = teacher.post(f"/api/v1/teacher/students/{student_id}/invites", json={"email": email})
+    assert r.status_code == 201, r.text
+    token = r.json()["link"].rsplit("/", 1)[1]
+    c = _client(app)
+    r = c.post(f"/api/v1/invites/{token}/accept", json={"name": name})
+    assert r.status_code == 201, r.text
+    return c
 
 
-def test_register_invalid_invite(anon):
-    r = register(anon, invite="YANLIS")
-    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_INVITE_CODE"
-
-
-def test_register_login_and_onboarding_flow(app, anon):
-    r = register(anon)
-    assert r.status_code == 201
-    body = r.json()
-    assert body["role"] == "parent" and len(body["access_code"]) == 6 and body["access_code"].isdigit()
-    assert "Max-Age=2592000" in r.headers["set-cookie"]
+def test_invited_parent_onboarding_flow(app, teacher):
+    anon = invite_parent(app, teacher)
 
     home = anon.get("/api/v1/parent/home").json()
     assert home["onboarding_completed"] is False and home["age_band"] is None
+    assert home["student"] == {"id": "s_demo2", "label": "Ela"} and home["parent_name"] == "Test Veli"
     for path in ("/api/v1/materials", "/api/v1/parent/attempts"):
         r = anon.get(path)
         assert r.status_code == 403 and r.json()["error"]["code"] == "ONBOARDING_REQUIRED"
@@ -142,15 +160,11 @@ def test_register_login_and_onboarding_flow(app, anon):
     goals = anon.get("/api/v1/parent/home").json()["goals"]
     assert [(g["id"], g["suggested"]) for g in goals] == [("g_instruction", True), ("g_matching", False)]
 
-    # Yedek kodla çıkış + tekrar giriş
-    anon.delete("/api/v1/session")
-    r = anon.post("/api/v1/session", json={"role": "parent", "access_code": body["access_code"]})
-    assert r.status_code == 200 and anon.get("/api/v1/parent/home").json()["parent_name"] == "Test Veli"
-
-    # Kod düz halde saklanmaz
-    conn = sqlite3.connect(app.state.settings.sqlite_path)
-    dump = "\n".join(conn.iterdump())
-    assert body["access_code"] not in dump
+    # Çıkış + e-posta koduyla tekrar giriş
+    assert anon.delete("/api/v1/session").status_code == 204
+    assert anon.get("/api/v1/parent/home").status_code == 401
+    assert login(app, anon, "yeni.veli@ornek.test")["role"] == "parent"
+    assert anon.get("/api/v1/parent/home").json()["parent_name"] == "Test Veli"
 
 
 def test_no_forbidden_words_in_texts(parent):
@@ -268,9 +282,7 @@ def test_stale_analysis(app, parent):
 
 def test_analysis_bound_to_session(app, parent):
     a = upload(parent, "safe_1.jpg").json()
-    other = _client(app)
-    from conftest import PARENT
-    other.post("/api/v1/session", json={"role": "parent", "access_code": PARENT})
+    other = logged_in(app, PARENT_EMAIL)  # aynı veli, başka oturum
     assert plan(other, a["analysis_id"]).status_code == 404
 
 
@@ -413,7 +425,9 @@ def test_teacher_dashboard_and_note(parent, teacher):
     d = teacher.get("/api/v1/teacher/dashboard").json()
     assert d["teacher_name"] == "Elif Hanım" and d["center_name"] == "Demo Rehabilitasyon Merkezi"
     s = d["students"][0]
-    assert s["invite_code"] == INVITE and s["profile"]["age_band"] == "5_6"
+    assert set(s) == {"id", "label", "parents", "invites", "profile", "week_report"}
+    assert s["parents"] == [{"id": "p_demo", "name": "Ayşe Hanım", "email": "ayse@demo.test"}]
+    assert s["invites"] == [] and s["profile"]["age_band"] == "5_6"
     assert teacher.post("/api/v1/teacher/notes", json={"student_id": "s_demo", "text": ""}).status_code == 422
     assert teacher.post("/api/v1/teacher/notes", json={"student_id": "s_demo", "text": "a" * 501}).status_code == 422
     r = teacher.post("/api/v1/teacher/notes", json={"student_id": "s_demo", "text": "  Harika gidiyorsunuz.  "})
@@ -428,7 +442,7 @@ def test_teacher_dashboard_and_note(parent, teacher):
 def test_second_demo_student_seed(teacher):
     d = teacher.get("/api/v1/teacher/dashboard").json()
     ela = next(s for s in d["students"] if s["id"] == "s_demo2")
-    assert ela["label"] == "Ela" and ela["invite_code"] == INVITE2 and ela["profile"] is None
+    assert ela["label"] == "Ela" and ela["parents"] == [] and ela["profile"] is None
     assert all(a["student_id"] != "s_demo2" for a in d["attempts"])  # hazır denemesi yok
 
 
@@ -437,8 +451,7 @@ def test_attempt_has_student_id_and_is_scoped(app, parent, teacher):
     a = attempt(parent, p["id"], outcome="assisted")
     assert a.status_code == 201 and a.json()["student_id"] == "s_demo"
 
-    ela = _client(app)
-    assert register(ela, invite=INVITE2.lower(), name="Ela Veli").status_code == 201
+    ela = invite_parent(app, teacher, "s_demo2", "ela.veli@ornek.test", "Ela Veli")
     assert ela.post("/api/v1/parent/onboarding", json=answers_body()).status_code == 200
     pe = plan(ela, None).json()
     ae = attempt(ela, pe["id"], outcome="independent")
@@ -456,35 +469,6 @@ def test_attempt_has_student_id_and_is_scoped(app, parent, teacher):
     assert by_id[a.json()["id"]] == "s_demo" and by_id[ae.json()["id"]] == "s_demo2"
     assert "at_other" not in by_id and all(x["student_id"] in ("s_demo", "s_demo2") for x in d["attempts"])
     ela.__exit__(None, None, None)
-
-
-def test_invite_codes_resync_on_restart_even_if_swapped(tmp_path):
-    from app.main import create_app
-    from conftest import make_settings
-    for a, b in (("AAA1", "BBB2"), ("BBB2", "AAA1")):
-        c = _client(create_app(make_settings(tmp_path, INVITE_CODE=a, INVITE_CODE_2=b)))
-        t = c.post("/api/v1/session", json={"role": "teacher", "access_code": TEACHER})
-        assert t.status_code == 200
-        codes = {s["id"]: s["invite_code"] for s in c.get("/api/v1/teacher/dashboard").json()["students"]}
-        assert codes == {"s_demo": a, "s_demo2": b}
-        c.__exit__(None, None, None)
-
-
-def test_invite_code_2_config():
-    from app.config import ConfigError, load_settings
-    mock = load_settings({"APP_MODE": "mock"})
-    assert mock.invite_code_2 == "ELA2026" and mock.invite_code != mock.invite_code_2
-    live = {"APP_MODE": "live", "OPENROUTER_API_KEY": "k", "GLIMMER_MODEL": "g", "SPARK_MODEL": "s",
-            "TEACHER_CODE": "1", "PARENT_CODE": "2", "INVITE_CODE": "DENIZ", "SESSION_SECRET": "x",
-            "APP_ORIGIN": "http://a"}
-    with pytest.raises(ConfigError) as e:
-        load_settings(live)
-    assert "INVITE_CODE_2" in str(e.value)
-    for dup in ("DENIZ", " deniz "):
-        with pytest.raises(ConfigError) as e:
-            load_settings(dict(live, INVITE_CODE_2=dup))
-        assert "aynı olamaz" in str(e.value)
-    assert load_settings(dict(live, INVITE_CODE_2="ELA")).invite_code_2 == "ELA"
 
 
 def test_no_photo_or_note_in_db(app, parent):

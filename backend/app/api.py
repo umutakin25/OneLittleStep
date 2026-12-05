@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from starlette.formparsers import MultiPartParser
@@ -17,110 +16,24 @@ from .ai.planner import choose_plan_live
 from .ai.rules import HistoryItem, NoEligibleMethod, choose_deterministic, eligible_pairs, render_steps
 from .ai.vision import analyze_photo_live, analyze_photo_mock
 from .catalog import Catalog
-from .config import Settings
+from .auth import student_public
 from .db import connect, tx
-from .errors import ApiError, forbidden, not_found, unauthenticated, validation
+from .deps import Session, catalog_of, get_db, require_parent, require_parent_any, require_teacher, rid, settings_of
+from .errors import ApiError, not_found, validation
 from .photo import MAX_BYTES, prepare_photo, too_large, unsupported
 from .report import week_report
-from .schemas import AttemptIn, NoteIn, OnboardingIn, PlanIn, RegisterIn, SessionIn
-from .security import hmac_hash, new_access_code, new_id, new_token, same
+from .schemas import AttemptIn, NoteIn, OnboardingIn, PlanIn
+from .security import new_id
 from .timeutil import iso, now_iso, parse_iso, utcnow, week_start
 
 # Yüklenen fotoğraf diske taşmasın: multipart parçaları bellekte kalır (sınır zaten 5 MiB).
 MultiPartParser.spool_max_size = 8 * 1024 * 1024
 
-COOKIE = "ols_session"
-PARENT_TTL = timedelta(days=30)
-TEACHER_TTL = timedelta(hours=12)
 ANALYSIS_TTL = timedelta(minutes=15)
 FAULTS_PLAN = {"spark_timeout", "spark_invalid", "spark_unauthorized"}
 FAULTS_NOTE = {"spark_timeout", "spark_invalid"}
 
 router = APIRouter(prefix="/api/v1")
-
-
-# --- Bağımlılıklar --------------------------------------------------------
-
-def settings_of(request: Request) -> Settings:
-    return request.app.state.settings
-
-
-def catalog_of(request: Request) -> Catalog:
-    return request.app.state.catalog
-
-
-def get_db(request: Request):
-    conn = connect(request.app.state.settings.sqlite_path)
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
-@dataclass
-class Session:
-    id: str
-    role: str
-    teacher_id: str | None
-    parent_id: str | None
-    student_id: str | None
-
-
-def current_session(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> Session | None:
-    token = request.cookies.get(COOKIE)
-    if not token:
-        return None
-    s = settings_of(request)
-    row = conn.execute(
-        "SELECT s.id, s.role, s.teacher_id, s.parent_id, s.expires_at, p.student_id "
-        "FROM sessions s LEFT JOIN parents p ON p.id = s.parent_id WHERE s.token_hash = ?",
-        (hmac_hash(s.session_secret, "session", token),),
-    ).fetchone()
-    if row is None or parse_iso(row["expires_at"]) <= utcnow():
-        return None
-    return Session(row["id"], row["role"], row["teacher_id"], row["parent_id"], row["student_id"])
-
-
-def require_teacher(sess: Session | None = Depends(current_session)) -> Session:
-    if sess is None:
-        raise unauthenticated()
-    if sess.role != "teacher":
-        raise forbidden()
-    return sess
-
-
-def require_parent_any(sess: Session | None = Depends(current_session)) -> Session:
-    if sess is None:
-        raise unauthenticated()
-    if sess.role != "parent":
-        raise forbidden()
-    return sess
-
-
-def _profile_row(conn: sqlite3.Connection, parent_id: str):
-    return conn.execute("SELECT answers, completed_at FROM profiles WHERE parent_id = ?", (parent_id,)).fetchone()
-
-
-def require_parent(
-    sess: Session = Depends(require_parent_any), conn: sqlite3.Connection = Depends(get_db)
-) -> Session:
-    """Ön tanıması tamamlanmış veli."""
-    if _profile_row(conn, sess.parent_id) is None:
-        raise ApiError(403, "ONBOARDING_REQUIRED", "Önce kısa ön tanıma formunu doldurun.")
-    return sess
-
-
-def _client_ip(request: Request) -> str:
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
-
-
-def rate_limit(request: Request, bucket: str) -> None:
-    wait = request.app.state.rate_limiter.hit(bucket, _client_ip(request))
-    if wait is not None:
-        raise ApiError(
-            429, "RATE_LIMITED", "Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.",
-            headers={"Retry-After": str(int(wait))},
-        )
 
 
 def _test_fault(request: Request, allowed: set[str]) -> str | None:
@@ -131,108 +44,11 @@ def _test_fault(request: Request, allowed: set[str]) -> str | None:
 
 
 def _rid(request: Request) -> str:
-    return getattr(request.state, "request_id", "-")
+    return rid(request)
 
 
-# --- Oturum yardımcıları --------------------------------------------------
-
-def _open_session(conn, settings: Settings, response: Response, role: str, teacher_id=None, parent_id=None) -> None:
-    token = new_token()
-    ttl = PARENT_TTL if role == "parent" else TEACHER_TTL
-    now = utcnow()
-    conn.execute(
-        "INSERT INTO sessions (id, token_hash, role, teacher_id, parent_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?)",
-        (new_id("ses"), hmac_hash(settings.session_secret, "session", token), role, teacher_id, parent_id,
-         iso(now), iso(now + ttl)),
-    )
-    conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (iso(now),))
-    response.set_cookie(
-        COOKIE, token, max_age=int(ttl.total_seconds()), httponly=True, samesite="lax",
-        secure=settings.cookie_secure, path="/",
-    )
-
-
-def _end_current(conn, request: Request) -> None:
-    token = request.cookies.get(COOKIE)
-    if token:
-        conn.execute(
-            "DELETE FROM sessions WHERE token_hash = ?",
-            (hmac_hash(settings_of(request).session_secret, "session", token),),
-        )
-
-
-# --- Açık uç noktalar ------------------------------------------------------
-
-@router.get("/health")
-def health(request: Request):
-    return {"status": "ok", "mode": settings_of(request).app_mode}
-
-
-@router.post("/session")
-def login(body: SessionIn, request: Request, response: Response, conn: sqlite3.Connection = Depends(get_db)):
-    rate_limit(request, "login")
-    s = settings_of(request)
-    code = body.access_code.strip()
-    bad = ApiError(401, "INVALID_ACCESS_CODE", "Giriş kodu hatalı.")
-    with tx(conn):
-        if body.role == "teacher":
-            if not same(code, s.teacher_code):
-                raise bad
-            _end_current(conn, request)
-            _open_session(conn, s, response, "teacher", teacher_id="t_demo")
-        else:
-            row = conn.execute(
-                "SELECT id FROM parents WHERE code_hash = ?", (hmac_hash(s.session_secret, "parent_code", code),)
-            ).fetchone()
-            if row is None:
-                raise bad
-            _end_current(conn, request)
-            _open_session(conn, s, response, "parent", parent_id=row["id"])
-    return {"role": body.role}
-
-
-@router.delete("/session", status_code=204)
-def logout(request: Request, sess: Session | None = Depends(current_session), conn: sqlite3.Connection = Depends(get_db)):
-    if sess is None:
-        raise unauthenticated()
-    with tx(conn):
-        conn.execute("DELETE FROM sessions WHERE id = ?", (sess.id,))
-    resp = Response(status_code=204)
-    resp.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=settings_of(request).cookie_secure)
-    return resp
-
-
-@router.post("/parent/register", status_code=201)
-def register(body: RegisterIn, request: Request, response: Response, conn: sqlite3.Connection = Depends(get_db)):
-    rate_limit(request, "register")
-    s = settings_of(request)
-    name = " ".join(body.parent_name.split())
-    if not name:
-        raise validation("Ad boş olamaz.")
-    invite = body.invite_code.strip().upper()
-    student = conn.execute(
-        "SELECT id FROM students WHERE invite_code IS NOT NULL AND UPPER(invite_code) = ?", (invite,)
-    ).fetchone()
-    if student is None:
-        raise ApiError(401, "INVALID_INVITE_CODE", "Davet kodu geçersiz.")
-    pid = new_id("p")
-    with tx(conn):
-        for _ in range(50):
-            code = new_access_code()
-            if code in (s.parent_code, s.teacher_code):
-                continue
-            h = hmac_hash(s.session_secret, "parent_code", code)
-            if conn.execute("SELECT 1 FROM parents WHERE code_hash = ?", (h,)).fetchone() is None:
-                break
-        else:
-            raise ApiError(503, "MODEL_UNAVAILABLE", "Kod üretilemedi, lütfen tekrar deneyin.")
-        conn.execute(
-            "INSERT INTO parents (id, student_id, name, code_hash, created_at) VALUES (?,?,?,?,?)",
-            (pid, student["id"], name, h, now_iso()),
-        )
-        _end_current(conn, request)
-        _open_session(conn, s, response, "parent", parent_id=pid)
-    return {"role": "parent", "access_code": code}
+def _profile_row(conn: sqlite3.Connection, parent_id: str):
+    return conn.execute("SELECT answers, completed_at FROM profiles WHERE parent_id = ?", (parent_id,)).fetchone()
 
 
 # --- Ön tanıma -------------------------------------------------------------
@@ -288,9 +104,10 @@ def _latest_note(conn, student_id: str) -> dict | None:
 def parent_home(request: Request, sess: Session = Depends(require_parent_any), conn=Depends(get_db)):
     cat = catalog_of(request)
     row = conn.execute(
-        "SELECT p.name AS parent_name, s.id AS sid, s.label, t.name AS teacher_name, t.center_name "
-        "FROM parents p JOIN students s ON s.id = p.student_id JOIN teachers t ON t.id = s.teacher_id WHERE p.id = ?",
-        (sess.parent_id,),
+        "SELECT u.name AS parent_name, s.id AS sid, s.label, t.name AS teacher_name, "
+        "COALESCE(c.name, t.center_name) AS center_name FROM users u JOIN students s ON s.id = ? "
+        "JOIN teachers t ON t.id = s.teacher_id LEFT JOIN centers c ON c.id = t.center_id WHERE u.id = ?",
+        (sess.student_id, sess.parent_id),
     ).fetchone()
     answers, _ = _answers(conn, sess.parent_id)
     return {
@@ -645,23 +462,13 @@ def _analyze_note(conn, request: Request, cat: Catalog, plan, sess: Session, not
 @router.get("/teacher/dashboard")
 def dashboard(request: Request, sess: Session = Depends(require_teacher), conn=Depends(get_db)):
     cat = catalog_of(request)
-    t = conn.execute("SELECT name, center_name FROM teachers WHERE id = ?", (sess.teacher_id,)).fetchone()
-    studs = conn.execute(
-        "SELECT id, label, invite_code FROM students WHERE teacher_id = ? ORDER BY id", (sess.teacher_id,)
-    ).fetchall()
-    students = []
-    for s in studs:
-        p = conn.execute(
-            "SELECT answers, completed_at FROM profiles WHERE student_id = ? ORDER BY completed_at DESC, rowid DESC LIMIT 1",
-            (s["id"],),
-        ).fetchone()
-        students.append({
-            "id": s["id"],
-            "label": s["label"],
-            "invite_code": s["invite_code"],
-            "profile": prof.build_profile(cat, json.loads(p["answers"]), p["completed_at"]) if p else None,
-            "week_report": week_report(conn, cat, s["id"]),
-        })
+    t = conn.execute(
+        "SELECT t.name, COALESCE(c.name, t.center_name) AS center_name FROM teachers t "
+        "LEFT JOIN centers c ON c.id = t.center_id WHERE t.id = ?",
+        (sess.teacher_id,),
+    ).fetchone()
+    studs = conn.execute("SELECT id FROM students WHERE teacher_id = ? ORDER BY id", (sess.teacher_id,)).fetchall()
+    students = [student_public(conn, cat, s["id"]) for s in studs]
     ids = [s["id"] for s in studs]
     marks = ",".join("?" * len(ids)) or "NULL"
     attempts = conn.execute(

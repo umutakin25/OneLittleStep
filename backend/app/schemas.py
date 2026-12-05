@@ -6,14 +6,25 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class SessionIn(BaseModel):
-    role: Literal["teacher", "parent"]
-    access_code: str = Field(min_length=1, max_length=64)
+class EmailIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
 
 
-class RegisterIn(BaseModel):
-    invite_code: str = Field(min_length=1, max_length=64)
-    parent_name: str = Field(min_length=1, max_length=80)
+class VerifyIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    code: str = Field(min_length=1, max_length=16)
+
+
+class DemoIn(BaseModel):
+    account: Literal["admin", "teacher", "parent"]
+
+
+class AcceptIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class LabelIn(BaseModel):
+    label: str = Field(min_length=1, max_length=200)
 
 
 class AnswerIn(BaseModel):
