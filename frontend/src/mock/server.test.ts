@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { TransportRequest } from '../api/client';
 import type { Attempt } from '../api/types';
 import { attemptsForStudent } from '../lib/teacher';
-import { handle, MOCK_LOGIN_CODE, normalizeEmail, resetMockDb, SEED_EMAILS, withMockDb } from './server';
+import {
+  handle,
+  MOCK_LOGIN_CODE,
+  normalizeEmail,
+  resetMockDb,
+  SEED_EMAILS,
+  setMockKvkkEnforce,
+  withMockDb,
+} from './server';
 import { capitalizeTr } from './selection';
 import { dynamicMaterial, GOALS_V2, safePhraseAcc } from './catalog';
 import { buildWeekReport, lowerTr, mockAnalyzeNote, weekStartIso } from './rules';
@@ -59,7 +67,12 @@ async function plan(analysis: Body, exclude: string | null = null, headers: Reco
   );
 }
 
-beforeEach(() => resetMockDb());
+// Bu dosya onay dışı davranışı sınar: backend'deki KVKK_ENFORCE=false karşılığı.
+// Onay akışı kvkk.test.ts'te zorunlu kipte sınanır.
+beforeEach(() => {
+  resetMockDb();
+  setMockKvkkEnforce(false);
+});
 
 describe('oturum ve kayıt', () => {
   it('anonim istek 401 UNAUTHENTICATED', async () => {

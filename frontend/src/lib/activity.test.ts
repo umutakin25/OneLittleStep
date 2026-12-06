@@ -20,6 +20,10 @@ async function analyzeMock(name: string): Promise<AnalysisResult> {
 beforeEach(async () => {
   resetMockDb();
   expect((await call('POST', '/auth/demo', { account: 'parent' })).status).toBe(200);
+  // Seed hesaplarında KVKK onayı yoktur; veli önce onay verir.
+  const { body } = await call<{ version: string }>('GET', '/kvkk');
+  const consent = { version: body.version, aydinlatma: true, acik_riza: true, taahhut: false };
+  expect((await call('POST', '/consent', consent)).status).toBe(200);
 });
 
 describe('08 · Yanlış mı tanındı? Listeden seç', () => {
