@@ -2,6 +2,47 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 12 · KVKK onayı: `kvkk/qa` (2026-12-06)
+
+Dal `origin/kvkk/icerik` @ `40b09ea` (metinler, sürüm `2026-12-v1`) üzerinden açıldı. **Yerelde birleştirilip koşuldu, dala eklenmedi:** Eyüphan'ın backend PR #29 (`kvkk/backend` @ `77222ee`: `/kvkk`, `/consent`, `consents` tablosu, `KVKK_ENFORCE` varsayılan kapalı). **Taha'nın KVKK frontend'i henüz yok** (`feat/frontend` son `1fc76c6`, KVKK ekranı içermiyor); frontend main'deki hâliyle derlendi.
+
+| Adım | Sonuç |
+|---|---|
+| `pytest` (backend birim, #29 ile) | 386 geçti |
+| `npm test` (frontend, main) | 100 geçti |
+| `pytest -q` (qa: api + e2e) | **271 geçti, 3 kaldı, 1 xfail (S-1)** |
+| Kalan 3 | hepsi yeni `e2e/test_kvkk_ui.py`; **frontend KVKK ekranı (`/onay`, `/kvkk`) bekleniyor** |
+| `api/test_96_kvkk.py` (yeni, 29 test) | **29/29 geçti** |
+| Eski testler (`KVKK_ENFORCE` kapalı, varsayılan) | değişmeden geçti |
+
+### KVKK API kontrolleri (mock; korumalı uç testleri `KVKK_ENFORCE=1` ile)
+
+| Kontrol | Durum |
+|---|---|
+| `GET /kvkk` oturumsuz 200, `kvkk.v1.json` ile birebir; `GET`/`POST /consent` oturumsuz 401 | geçti |
+| `GET /consent` üç rol: `{required: true, version: "2026-12-v1", role}`; davetle kaydolan yeni veli `required: true` | geçti |
+| Onaysız veli: `POST /parent/analyses`, `POST /parent/plans`, `GET`/`POST /parent/attempts` → 403 `consent_required`; `/session`, `/parent/home`, `/kvkk`, `/consent` serbest | geçti |
+| Onaysız öğretmen: `POST /teacher/notes` 403 `consent_required`, `/teacher/dashboard` serbest; onaydan sonra not 201 | geçti |
+| Veli 422: açık rıza yok/false, aydınlatma yok, yalnız taahhüt, `"true"` metni (StrictBool), sürüm yok; 422 sonrası `required` hâlâ true | geçti |
+| Öğretmen ve yönetici 422: taahhüt yok/false, yalnız açık rıza, aydınlatma yok | geçti |
+| Eski sürüm (`2025-01-v0`) üç rolde 409 (`CONSENT_VERSION_MISMATCH`) | geçti |
+| Onaydan sonra `required: false`; fotoğraf → plan → sonuç → deneme listesi çalışıyor | geçti |
+| Onay yeni oturumda geçerli: aynı veli mail koduyla ikinci istemciden ve çıkış/yeniden girişte `required: false`, fotoğraf çalışıyor; öğretmen mail koduyla yeniden girişte de | geçti |
+| Onay kişiye özel (demo velinin onayı yeni veliye geçmiyor); aynı onay iki kez gönderilince sorun yok | geçti |
+| `KVKK_ENFORCE` verilmezse onaysız veli fotoğraf ve plan kullanabiliyor (eski davranış) | geçti |
+
+### KVKK arayüz testleri (yazıldı, frontend bekliyor) · `e2e/test_kvkk_ui.py`
+
+- Demo veli girişi ("Demo hesapları" → Veli) → `/onay`; fotoğraf uyarısı görünür; "Aydınlatma metnini okudum." ve veli açık rıza kutusu var, taahhüt kutusu yok; yalnız aydınlatma işaretliyken geçilemez; ikisi işaretlenip onaylanınca `POST /consent` 200 → `/ebeveyn`, `GET /consent` `required: false`, yenilemede ana sayfada kalır.
+- Demo öğretmen aynı akış: taahhüt kutusu var, açık rıza yok → `/ogretmen`.
+- `/kvkk` oturumsuz açılır (girişe yönlendirmez), "Aydınlatma Metni" başlığı ve iletişim adresi görünür.
+- Seçiciler: kutular metinlerin ilk 40 karakteriyle (`kvkk.v1.json`), düğme "Onayla / Kabul ediyorum / Devam". Taha'nın ekranı gelince gerçek adlara göre güncellenecek.
+
+### Gözlem (koordinatöre, bilgi)
+
+- **K-1:** hata kodu `consent_required` küçük harf; diğer tüm kodlar büyük harf (`ONBOARDING_REQUIRED`, `CONSENT_VERSION_MISMATCH`…). Sözleşme böyle yazdığı için test küçük harfi bekliyor; tutarlılık için değiştirilecekse frontend, backend ve test birlikte.
+- **K-2:** eksik alan + eski sürüm birlikte gelirse 422 döner (alan denetimi sürümden önce). Sorun değil, bilgi.
+
 ## Canlı prova 5 · v5.3, app.onelittlestep.app (2026-12-05) · **live**
 
 Sunucu: `https://app.onelittlestep.app`, `mode: live`, `demo_mode: true`; v5.3 canlıda (onay metni v5.3 cümlesi, salt okuma kontrolü). Komut: `tools/live_probe.py --photo 3.jpg --v5-plans 8`. Masa: Canlı prova 4'teki aynı gerçek masa (kırmızı defter, kapalı şeffaf kalem kutusu, plastik bardak, adaptör, kulaklık); V5-1 ve V5-2 bu masada görülmüştü. Canlı veritabanına demo veli (Deniz) adına 8 plan ve sonucu daha yazıldı.

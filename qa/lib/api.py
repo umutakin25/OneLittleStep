@@ -112,6 +112,7 @@ class Api:
     def register(self, name: str = "Test Veli", student_id: str = "s_demo", email: Optional[str] = None) -> httpx.Response:
         """v4: Elif Hanım (demo öğretmen) bu öğrenci için davet oluşturur, bu istemci daveti kabul eder."""
         email = email or unique_email("veli")
+        self.registered_email = email
         t = Api(self.base_url).login_teacher()
         try:
             inv = ok(t.invite_parent(student_id, email), 201)
@@ -214,6 +215,11 @@ def new_parent(base_url: str, name: str = "Test Veli", answers: Optional[Dict[st
     if onboard:
         ok(api.submit_onboarding(answers or answers_with()))
     return api
+
+
+def register_and_onboard(base_url: str, name: str = "Test Veli", student_id: str = "s_demo") -> Api:
+    """Davetle kaydolup ön tanımayı bitiren veli; adresi `registered_email`de."""
+    return new_parent(base_url, name=name, student_id=student_id)
 
 
 def material_ids(items: List[dict]) -> List[str]:
