@@ -1,6 +1,6 @@
 """KVKK onayı · arayüz (mock, 390 px, KVKK_ENFORCE=1).
 Demo veli girişi → /onay → kutular → ana sayfa; demo öğretmen aynı akış; /kvkk oturumsuz açılır.
-Kutu etiketleri content/kvkk.v1.json metinlerinden okunur. Frontend KVKK ekranı (Taha) gelince seçiciler doğrulanacak."""
+Kutu etiketleri content/kvkk.v1.json metinlerinden okunur. Seçiciler frontend #30'a (`lib/kvkk.ts`, `pages/Consent.tsx`) göre."""
 from __future__ import annotations
 
 import json
@@ -17,7 +17,7 @@ from .conftest import MOBILE, frontend_dist
 pytestmark = [pytest.mark.e2e, pytest.mark.fresh]
 
 KVKK = json.loads((REPO_ROOT / "backend" / "content" / "kvkk.v1.json").read_text(encoding="utf-8"))
-SUBMIT = re.compile(r"Onayla|Kabul ediyorum|Devam", re.I)
+SUBMIT = re.compile(r"^Onayla ve devam et$")
 DEMO_LABEL = {"parent": "Veli", "teacher": "Öğretmen"}
 
 
@@ -43,7 +43,6 @@ def _consent_flow(p: Page, role: str, extra_text: str, other_text: str):
     expect(p.get_by_text("Demo hesapları")).to_be_visible()
     p.get_by_text(DEMO_LABEL[role], exact=True).last.click()
     expect(p).to_have_url(re.compile(r"/onay"))
-    expect(p.get_by_text(KVKK["photo_warning"]) if role == "parent" else p.locator("body")).to_be_visible()
     a, b = _box(p, KVKK["aydinlatma_checkbox"]), _box(p, extra_text)
     expect(a).to_be_visible()
     expect(b).to_be_visible()
@@ -64,6 +63,13 @@ def _consent_flow(p: Page, role: str, extra_text: str, other_text: str):
     # yeniden yükleme ve doğrudan /onay: ana sayfada kalır ya da geri döner
     p.reload()
     expect(p).to_have_url(re.compile(ui.HOME[role] + "$"))
+    # onay verilmişken /onay ana sayfaya döner
+    p.goto(base + "/onay")
+    expect(p).to_have_url(re.compile(ui.HOME[role] + "$"))
+    if role == "parent":
+        # fotoğraf sayfasında KVKK fotoğraf uyarısı
+        p.goto(base + "/ebeveyn/fotograf")
+        expect(p.get_by_text(KVKK["photo_warning"]).first).to_be_visible()
 
 
 def test_parent_demo_login_consent_to_home(kvkk_page: Page):

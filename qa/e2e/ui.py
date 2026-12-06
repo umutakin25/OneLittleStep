@@ -54,6 +54,7 @@ def login_email_ui(page: Page, base: str, email: str, home: str) -> None:
     expect(code_box).to_be_visible()
     code_box.fill(outbox_code(page, base, email))
     btn(page, "^Giriş yap$").click()
+    pass_consent_ui(page)
     expect(page).to_have_url(re.compile(re.escape(home) + r"$"))
 
 
@@ -69,6 +70,35 @@ def login_api(page: Page, base: str, role: str) -> None:
     """Hızlı giriş (v4 demo hesabı): aynı tarayıcı bağlamının çerezini API ile al."""
     r = page.context.request.post(base + API + "/auth/demo", data={"account": role})
     assert r.ok, r.text()
+    consent_api(page, base)
+
+
+# ---------------------------------------------------------------- KVKK onayı (frontend #30)
+CONSENT_SUBMIT = "^Onayla ve devam et$"
+
+
+def consent_api(page: Page, base: str) -> None:
+    """Bu bağlamın kullanıcısı için KVKK onayını API ile verir (onay ekranı konusu olmayan testler)."""
+    st = page.context.request.get(base + API + "/consent").json()
+    if not st["required"]:
+        return
+    body = {"version": st["version"], "aydinlatma": True}
+    body["acik_riza" if st["role"] == "parent" else "taahhut"] = True
+    r = page.context.request.post(base + API + "/consent", data=body)
+    assert r.ok, r.text()
+
+
+def pass_consent_ui(page: Page, timeout_ms: int = 5000) -> None:
+    """Girişten/davetten sonra /onay açılırsa kutuları işaretleyip geçer; açılmazsa bir şey yapmaz."""
+    page.wait_for_url(lambda u: "/giris" not in u and "/davet/" not in u, timeout=timeout_ms)
+    if "/onay" not in page.url:
+        return
+    boxes = page.get_by_role("checkbox")
+    expect(boxes.first).to_be_visible()
+    for i in range(boxes.count()):
+        boxes.nth(i).check()
+    btn(page, CONSENT_SUBMIT).click()
+    page.wait_for_url(lambda u: "/onay" not in u, timeout=timeout_ms)
 
 
 def accept_confirm(page: Page, name: str) -> None:

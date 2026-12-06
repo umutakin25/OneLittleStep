@@ -2,18 +2,19 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
-## Koşu 12 · KVKK onayı: `kvkk/qa` (2026-12-06)
+## Koşu 12 · KVKK onayı, main @ `c157317`: `kvkk/qa` (2026-12-06)
 
-Dal `origin/kvkk/icerik` @ `40b09ea` (metinler, sürüm `2026-12-v1`) üzerinden açıldı. **Yerelde birleştirilip koşuldu, dala eklenmedi:** Eyüphan'ın backend PR #29 (`kvkk/backend` @ `77222ee`: `/kvkk`, `/consent`, `consents` tablosu, `KVKK_ENFORCE` varsayılan kapalı). **Taha'nın KVKK frontend'i henüz yok** (`feat/frontend` son `1fc76c6`, KVKK ekranı içermiyor); frontend main'deki hâliyle derlendi.
+Dal `origin/kvkk/icerik` @ `40b09ea` (metinler, sürüm `2026-12-v1`) üzerinden açıldı. İlk koşuda Eyüphan'ın backend PR #29 (`77222ee`) yalnız yerelde birleştirildi, frontend KVKK ekranı yoktu: 271 geçti, 3 kaldı (yeni KVKK e2e). Sonra #29 ve Taha'nın frontend PR #30 (`ec49d64`, `74d1cb1`: `/onay`, `/kvkk`, `consent_required` yönlendirmesi) main'e girdi; `origin/main` @ `c157317` birleştirildi.
 
 | Adım | Sonuç |
 |---|---|
-| `pytest` (backend birim, #29 ile) | 386 geçti |
-| `npm test` (frontend, main) | 100 geçti |
-| `pytest -q` (qa: api + e2e) | **271 geçti, 3 kaldı, 1 xfail (S-1)** |
-| Kalan 3 | hepsi yeni `e2e/test_kvkk_ui.py`; **frontend KVKK ekranı (`/onay`, `/kvkk`) bekleniyor** |
-| `api/test_96_kvkk.py` (yeni, 29 test) | **29/29 geçti** |
-| Eski testler (`KVKK_ENFORCE` kapalı, varsayılan) | değişmeden geçti |
+| `pytest` (backend birim) | 386 geçti |
+| `npm run build` / `npm test` | geçti / 128 geçti |
+| `pytest -q` (qa: api + e2e) | **274 geçti, 0 kaldı, 1 xfail (S-1)** |
+| `api/test_96_kvkk.py` (yeni) | 29/29 |
+| `e2e/test_kvkk_ui.py` (yeni) + `e2e/test_v4_auth_ui.py` 3 kez üst üste | 17/17, 17/17, 17/17 |
+
+- **Q-4 · QA (düzeltildi):** #30 ile frontend, onayı olmayan kullanıcıyı `KVKK_ENFORCE` kapalıyken de girişten ve davet kabulünden sonra `/onay`'a götürüyor (beklenen KVKK davranışı). Eski e2e testleri `/onay`'da takılıp zaman aşımına düşüyordu. Yardımcılar eklendi: `ui.consent_api` (API ile onay; `login_api` her girişte çağırır) ve `ui.pass_consent_ui` (mail koduyla girişte, demo düğmesinde ve davet kabulünde `/onay` açılırsa kutuları işaretleyip "Onayla ve devam et"). Uygulama hatası değil.
 
 ### KVKK API kontrolleri (mock; korumalı uç testleri `KVKK_ENFORCE=1` ile)
 
@@ -31,12 +32,14 @@ Dal `origin/kvkk/icerik` @ `40b09ea` (metinler, sürüm `2026-12-v1`) üzerinden
 | Onay kişiye özel (demo velinin onayı yeni veliye geçmiyor); aynı onay iki kez gönderilince sorun yok | geçti |
 | `KVKK_ENFORCE` verilmezse onaysız veli fotoğraf ve plan kullanabiliyor (eski davranış) | geçti |
 
-### KVKK arayüz testleri (yazıldı, frontend bekliyor) · `e2e/test_kvkk_ui.py`
+### KVKK arayüz testleri (mock, 390 px, `KVKK_ENFORCE=1`) · `e2e/test_kvkk_ui.py`
 
-- Demo veli girişi ("Demo hesapları" → Veli) → `/onay`; fotoğraf uyarısı görünür; "Aydınlatma metnini okudum." ve veli açık rıza kutusu var, taahhüt kutusu yok; yalnız aydınlatma işaretliyken geçilemez; ikisi işaretlenip onaylanınca `POST /consent` 200 → `/ebeveyn`, `GET /consent` `required: false`, yenilemede ana sayfada kalır.
-- Demo öğretmen aynı akış: taahhüt kutusu var, açık rıza yok → `/ogretmen`.
-- `/kvkk` oturumsuz açılır (girişe yönlendirmez), "Aydınlatma Metni" başlığı ve iletişim adresi görünür.
-- Seçiciler: kutular metinlerin ilk 40 karakteriyle (`kvkk.v1.json`), düğme "Onayla / Kabul ediyorum / Devam". Taha'nın ekranı gelince gerçek adlara göre güncellenecek.
+| Kontrol | Durum |
+|---|---|
+| Demo veli girişi ("Demo hesapları" → Veli) → `/onay`; "Aydınlatma metnini okudum." ve açık rıza kutusu var, taahhüt kutusu yok; yalnız aydınlatma işaretliyken geçilemiyor; ikisi + "Onayla ve devam et" → `POST /consent` 200 → `/ebeveyn`; `GET /consent` `required: false`; yenileme ve `/onay` → ana sayfa | geçti |
+| Fotoğraf sayfasında (`/ebeveyn/fotograf`) KVKK uyarısı "Fotoğrafta yüz, isim ya da belge olmasın." | geçti |
+| Demo öğretmen aynı akış: taahhüt kutusu var, açık rıza yok → `/ogretmen` | geçti |
+| `/kvkk` oturumsuz açılıyor (girişe yönlendirmiyor), "Aydınlatma Metni" başlığı ve iletişim adresi görünüyor | geçti |
 
 ### Gözlem (koordinatöre, bilgi)
 

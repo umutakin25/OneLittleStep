@@ -32,6 +32,7 @@ def test_unonboarded_parent_redirected_to_tanisma(parent_page: Page, base):
         t.close()
     r = parent_page.context.request.post(base + "/api/v1/invites/" + token_from_link(link) + "/accept", data={"name": "Yarım"})
     assert r.status == 201
+    ui.consent_api(parent_page, base)  # KVKK (#30) bu testin konusu değil
     parent_page.goto(base + "/ebeveyn")
     expect(parent_page).to_have_url(re.compile(r"/tanisma"))
 
