@@ -37,6 +37,7 @@ Ayarlar `backend/.env` dosyasından ya da ortam değişkenlerinden okunur (ortam
 | `RESEND_API_KEY`, `MAIL_FROM` | `MAIL_MODE=resend` için zorunlu. Gönderen: `OneLittleStep <giris@mail.onelittlestep.app>`. |
 | `APP_PUBLIC_URL` | Davet bağlantılarının kökü (canlı: `https://app.onelittlestep.app`; boşsa `APP_ORIGIN` listesinin ilki). |
 | `DEMO_MODE` | `true` iken `POST /auth/demo` (sahne yedeği girişi) açık. |
+| `KVKK_ENFORCE` | `1` iken KVKK onayı olmayan kullanıcıya veli fotoğraf/analiz, plan ve deneme uçlarında, öğretmen not ucunda 403 `consent_required`. Varsayılan `0` (kapalı, davranış değişmez). |
 | `AUTH_IP_LIMIT` | Aynı IP'den 15 dakikada giriş isteği sınırı (varsayılan 60; herkes aynı WiFi'daysa artırın). |
 | `REASONING_EFFORT` | Model çağrılarındaki `reasoning.effort` (varsayılan `low`). |
 | `SQLITE_PATH` | Veritabanı dosyası (varsayılan `data/onelittlestep.sqlite3`). |
@@ -105,6 +106,15 @@ python -m app.cli create-center --name "Merkez adı" --admin-email yonetici@orne
 - Yönetici öğretmeni (`POST /admin/invites`), öğretmen veliyi (`POST /teacher/students/{id}/invites`) davet eder. Mail gönderilemezse yanıt yine 201'dir ve `link` elden paylaşılabilir; log'a `mail_error` düşer.
 - Eski (v3) veritabanı açılınca: öğretmenlere işletme, öğretmen ve velilere kullanıcı kaydı, veli–öğrenci bağı oluşturulur; eski kodla açılmış oturumlar kapanır. Seed dışındaki taşınan hesapların e-postası yoktur; girebilmeleri için yeniden davet edilmeleri gerekir.
 
+## KVKK onayı
+
+Metinler `content/kvkk.v1.json` içinde (sürüm, iletişim, aydınlatma metni, onay kutusu, veli açık rıza, personel taahhüdü, fotoğraf uyarısı).
+
+- `GET /kvkk`: oturumsuz; dosya içeriği olduğu gibi.
+- `GET /consent`: `{required, version, role}`; kullanıcının güncel sürüm için onayı yoksa `required: true`.
+- `POST /consent {version, aydinlatma, acik_riza, taahhut}`: `aydinlatma` herkes için, `acik_riza` veli için, `taahhut` öğretmen ve yönetici için `true` olmalı (yoksa 422 `VALIDATION_ERROR`); sürüm güncel değilse 409 `CONSENT_VERSION_MISMATCH`. Başarılıysa `consents` tablosuna yeni satır eklenir (güncelleme ve silme yok), yanıt `{required: false}`.
+- `KVKK_ENFORCE=1` iken onaysız kullanıcıya `POST /parent/analyses`, `POST /parent/plans`, `GET`/`POST /parent/attempts` ve `POST /teacher/notes` 403 `consent_required` döner. Giriş uçları, `/kvkk` ve `/consent` her zaman serbesttir.
+
 ## Testler
 
 ```powershell
@@ -119,6 +129,7 @@ Dış ağ kullanılmaz; canlı mod sahte bir OpenRouter istemcisiyle sınanır.
 - `tests/test_generator.py`: v5–v5.3 etkinlik üretimi: hedef uygunluğu ve sırası, eşleştirme (pair ya da aynı adlı 2 malzeme), boyut ("kaptan küçük"), sunucunun yaklaşım seçimi ve dönüşümü, denetleyici (yabancı malzeme, yasak terim, 4 adım, 161 karakter, link, emoji, verbal hedefte `model`, renk, `approach_mismatch`), yeniden deneme ve 16/22/6 sn bütçeleri, fallback, 15 kalıbın Türkçe çıktısı, öğretmen notu (maskeli, son 3), `based_on_note`, Glimmer rengi ve boyutu, onay metni, mock `gen_` öneki.
 - `tests/test_auth.py`: v4 kod akışı, hız sınırı (`AUTH_IP_LIMIT`), davetler, ayrılmış velinin yeniden daveti, yetki zinciri, demo girişi, outbox, mail hataları, `create-center`, v3 → v4 taşıma.
 - `tests/test_vision.py`: Glimmer kuralları (6 adım), ad doğrulaması, `phrase_acc` yedeği, renk, kalem kutusu muafiyeti, mock önekleri.
+- `tests/test_kvkk.py`: `/kvkk`, `/consent` (rol bazlı zorunlu alanlar, 422, 409, sürüm), `KVKK_ENFORCE` açık/kapalı 403 davranışı, serbest uçlar, `consents` tablosunun yalnız eklenmesi.
 - `tests/test_live_paths.py`: canlı mod mantığı (Glimmer kararları, dinamik malzeme, not analizi, aşama bütçeleri).
 
 ## Canlı model doğrulama

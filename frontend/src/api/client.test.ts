@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANALYZING_MESSAGE, TIMEOUT_MESSAGE, analysisErrorView } from '../lib/analysisError';
-import { resetMockDb } from '../mock/server';
+import { resetMockDb, setMockKvkkEnforce } from '../mock/server';
 import { ANALYZE_TIMEOUT_MS, ApiError, CLIENT_TIMEOUT, NETWORK_ERROR, onApiEvent, withTimeout, type ApiEvent } from './client';
 import { api } from './endpoints';
+
+// KVKK onayı dışındaki istemci davranışı; onay akışı kvkk.test.ts'te.
+beforeEach(() => setMockKvkkEnforce(false));
 
 afterEach(() => {
   vi.useRealTimers();

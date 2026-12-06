@@ -5,6 +5,7 @@ import { api } from './api/endpoints';
 import type { Role } from './api/types';
 import { Button, Loading } from './components/ui';
 import { useOnline } from './lib/hooks';
+import { CONSENT_PATH, KVKK_PATH } from './lib/kvkk';
 import { FlowProvider, useFlow } from './state/flow';
 import { homePath, SessionProvider, useSession } from './state/session';
 import LoginPage from './pages/Login';
@@ -22,6 +23,8 @@ import SavedPage from './pages/Saved';
 import HistoryPage from './pages/History';
 import ProfilePage from './pages/Profile';
 import TeacherPage from './pages/Teacher';
+import KvkkPage from './pages/Kvkk';
+import ConsentPage from './pages/Consent';
 
 function OfflineBanner() {
   const online = useOnline();
@@ -48,6 +51,10 @@ function ApiEventBridge() {
           navigate('/giris', { replace: true, state: { expired: hadSession } });
         } else if (e === 'onboarding-required') {
           navigate('/tanisma', { replace: true });
+        } else if (e === 'consent-required') {
+          // Korumalı bir uç 403 consent_required döndü: KVKK onay ekranına.
+          session.setConsentRequired(true);
+          if (window.location.pathname !== CONSENT_PATH) navigate(CONSENT_PATH, { replace: true });
         } else if (e === 'forbidden') {
           session.clear();
           clearAll();
@@ -104,6 +111,7 @@ function RequireRole({ role, allowIncomplete, children }: { role: Role; allowInc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ok, otherRole, anonymous, session.ready, role, attempt]);
 
+  if (session.ready && session.consentRequired && session.role) return <Navigate to={CONSENT_PATH} replace />;
   if (otherRole) return <Navigate to={homePath(otherRole)} replace />;
   if (anonymous) return <Navigate to="/giris" replace />;
   if (ok) return <>{children}</>;
@@ -122,14 +130,14 @@ function RequireRole({ role, allowIncomplete, children }: { role: Role; allowInc
 }
 
 function RootRedirect() {
-  const { role, ready } = useSession();
+  const { role, ready, consentRequired } = useSession();
   if (!ready)
     return (
       <main className="page center-page">
         <Loading />
       </main>
     );
-  return <Navigate to={role ? homePath(role) : '/giris'} replace />;
+  return <Navigate to={role ? (consentRequired ? CONSENT_PATH : homePath(role)) : '/giris'} replace />;
 }
 
 function ScrollToTop() {
@@ -158,6 +166,8 @@ export default function App() {
             <Route path="/" element={<RootRedirect />} />
             <Route path="/giris" element={<LoginPage />} />
             <Route path="/davet/:token" element={<InvitePage />} />
+            <Route path={KVKK_PATH} element={<KvkkPage />} />
+            <Route path={CONSENT_PATH} element={<ConsentPage />} />
             <Route path="/tanisma" element={parent(<OnboardingPage />, true)} />
             <Route path="/tanisma/ozet" element={parent(<OnboardingSummaryPage />, true)} />
             <Route path="/ebeveyn" element={parent(<ParentHomePage />)} />

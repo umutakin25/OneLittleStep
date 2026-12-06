@@ -158,6 +158,18 @@ CREATE TABLE IF NOT EXISTS attempts (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_attempts_student ON attempts(student_id, created_at);
+-- KVKK onayları: yalnız eklenir, güncellenmez ve silinmez.
+CREATE TABLE IF NOT EXISTS consents (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  version TEXT NOT NULL,
+  aydinlatma INTEGER NOT NULL,
+  acik_riza INTEGER NOT NULL,
+  taahhut INTEGER NOT NULL,
+  accepted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_consents_user ON consents(user_id, version);
 CREATE INDEX IF NOT EXISTS ix_plans_student ON plans(student_id);
 CREATE INDEX IF NOT EXISTS ix_notes_student ON notes(student_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_login_codes_email ON login_codes(email, created_at);
