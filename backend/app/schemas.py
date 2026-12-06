@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 class EmailIn(BaseModel):
@@ -17,6 +17,14 @@ class VerifyIn(BaseModel):
 
 class DemoIn(BaseModel):
     account: Literal["admin", "teacher", "parent"]
+
+
+class ConsentIn(BaseModel):
+    """KVKK onayı. Eksik alan None sayılır; role göre zorunlu olanlar uç içinde denetlenir (422)."""
+    version: str = Field(min_length=1, max_length=64)
+    aydinlatma: StrictBool | None = None
+    acik_riza: StrictBool | None = None
+    taahhut: StrictBool | None = None
 
 
 class AcceptIn(BaseModel):

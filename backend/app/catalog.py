@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -52,6 +52,7 @@ class Catalog:
     templates: list[dict]
     templates_by_id: dict[str, dict]
     safety: dict
+    kvkk: dict = field(default_factory=dict)  # content/kvkk.v1.json, olduğu gibi (GET /kvkk)
 
     def material_public(self, mid: str, mats: dict | None = None) -> dict:
         m = (mats or self.materials)[mid]
@@ -103,6 +104,7 @@ def load_catalog(base: Path = CONTENT_DIR) -> Catalog:
     goals_v2 = _read("goals.v2.json", base)
     tpl = _read("fallback_templates.v1.json", base)
     safety = _read("safety_terms.v1.json", base)
+    kvkk = _read("kvkk.v1.json", base)
     materials = {m["id"]: m for m in mat["materials"]}
     methods = meth["methods"]
     goals = goals_v2["goals"]  # v5: 10 hedef; eski ikisi aynı ID ve question_id ile
@@ -128,6 +130,7 @@ def load_catalog(base: Path = CONTENT_DIR) -> Catalog:
         templates=templates,
         templates_by_id={t["id"]: t for t in templates},
         safety=safety,
+        kvkk=kvkk,
     )
 
 

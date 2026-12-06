@@ -17,6 +17,7 @@ from .ai.rules import HistoryItem, NoEligibleMethod, choose_deterministic, eligi
 from .ai.vision import analyze_photo_live, analyze_photo_mock
 from .catalog import Catalog
 from .auth import student_public
+from .consent import require_consent
 from .db import connect, tx
 from .deps import Session, catalog_of, get_db, require_parent, require_parent_any, require_teacher, rid, settings_of
 from .errors import ApiError, not_found, validation
@@ -159,7 +160,7 @@ def _attempt_public(cat: Catalog, r) -> dict:
     }
 
 
-@router.get("/parent/attempts")
+@router.get("/parent/attempts", dependencies=[Depends(require_consent)])
 def parent_attempts(request: Request, sess: Session = Depends(require_parent), conn=Depends(get_db)):
     cat = catalog_of(request)
     rows = conn.execute(
@@ -190,7 +191,7 @@ async def _read_limited_body(request: Request) -> bytes:
     return b"".join(chunks)
 
 
-@router.post("/parent/analyses")
+@router.post("/parent/analyses", dependencies=[Depends(require_consent)])
 async def create_analysis(request: Request, sess: Session = Depends(require_parent)):
     settings, cat = settings_of(request), catalog_of(request)
     ctype = request.headers.get("content-type", "")
@@ -354,7 +355,7 @@ def _no_eligible() -> ApiError:
     return ApiError(409, "NO_ELIGIBLE_METHOD", "Bu malzemelerle uygun etkinlik bulamadık, başka malzeme seçin.")
 
 
-@router.post("/parent/plans", status_code=201)
+@router.post("/parent/plans", status_code=201, dependencies=[Depends(require_consent)])
 def create_plan(body: PlanIn, request: Request, sess: Session = Depends(require_parent), conn=Depends(get_db)):
     settings, cat = settings_of(request), catalog_of(request)
     if body.confirmed is not True:
@@ -523,7 +524,7 @@ def _same_content(existing, input_kind: str, outcome: str | None, note: str | No
     return existing["note"] == note
 
 
-@router.post("/parent/attempts", status_code=201)
+@router.post("/parent/attempts", status_code=201, dependencies=[Depends(require_consent)])
 def create_attempt(body: AttemptIn, request: Request, sess: Session = Depends(require_parent), conn=Depends(get_db)):
     settings, cat = settings_of(request), catalog_of(request)
     if (body.outcome is None) == (body.note is None):
@@ -636,7 +637,7 @@ def dashboard(request: Request, sess: Session = Depends(require_teacher), conn=D
     }
 
 
-@router.post("/teacher/notes", status_code=201)
+@router.post("/teacher/notes", status_code=201, dependencies=[Depends(require_consent)])
 def create_note(body: NoteIn, sess: Session = Depends(require_teacher), conn=Depends(get_db)):
     text = body.text.strip()
     if not 1 <= len(text) <= 500:
