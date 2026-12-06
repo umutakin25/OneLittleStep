@@ -9,7 +9,7 @@ import { Button, ErrorText, Loading } from '../components/ui';
 import { INVITE_INVALID_MESSAGE, inviteErrorMessage, inviteTitle } from '../lib/auth';
 import { useSubmit } from '../lib/hooks';
 import { useFlow } from '../state/flow';
-import { useSession } from '../state/session';
+import { pathAfterSignIn, useSession } from '../state/session';
 
 /** Kabul sonrası: veli ön tanımaya, öğretmen ve yönetici kendi sayfasına. */
 const AFTER_ACCEPT = { parent: '/tanisma', teacher: '/ogretmen', admin: '/yonetim' } as const;
@@ -56,9 +56,11 @@ export default function InvitePage() {
     void run(async () => {
       try {
         const res = await api.acceptInvite(token, n);
+        const next = await pathAfterSignIn(AFTER_ACCEPT[res.role]);
         clearAll();
         session.signIn(res.role);
-        navigate(AFTER_ACCEPT[res.role], { replace: true });
+        session.setConsentRequired(next.consentRequired);
+        navigate(next.path, { replace: true });
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) setInvalid(true);
         else if (err instanceof ApiError && err.status === 422) setNameError(err.message);

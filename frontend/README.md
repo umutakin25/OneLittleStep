@@ -37,6 +37,8 @@ Demo hesapları (mock'ta ve backend seed'inde aynı adresler):
 
 Giriş ekranının altındaki "Demo hesapları" bağlantıları (`POST /auth/demo`) bu üç hesaba tek dokunuşla oturum açar. Gizlemek için `.env.local` dosyasına `VITE_MOCK_DEMO_MODE=false` yazın.
 
+**KVKK onayı (mock):** Seed hesaplarında onay başta yoktur; kodla ya da demo girişiyle giren herkes önce `/onay` ekranına düşer (aydınlatma metni + veli için açık rıza, öğretmen/yönetici için taahhüt). Metin `../backend/content/kvkk.v1.json` dosyasından okunur (`GET /kvkk`). Onay verilene kadar korumalı uçlar `403 consent_required` döner ve istemci `/onay`'a yönlendirir. Aydınlatma metninin tamamı oturumsuz `/kvkk` adresindedir. Onayı sıfırlamak için Profil'deki "Demo verisini sıfırla"yı kullanın.
+
 **Davet (mock):** Öğretmen Ela için "Veli davet et" ya da yönetici "Öğretmen davet et" ile bir adres girer; yanıttaki bağlantı (`/davet/{token}`) ekranda görünür ve "Bağlantıyı paylaş" ile paylaşılır. Gönderilen mailler (kod ve davetler) `GET /api/v1/test/outbox` karşılığı olarak mock veritabanında tutulur. Davetle oluşan hesap da sonraki girişlerde `000000` ile girer.
 
 Sınırlar mock'ta da uygulanır: kod 10 dakika geçerli ve tek kullanımlık, 5 yanlış denemede geçersiz; aynı adrese 15 dakikada en fazla 3 kod (aşılırsa 429).

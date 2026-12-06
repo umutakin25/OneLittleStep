@@ -37,6 +37,7 @@ import {
   REASON_TEXTS,
   type CatalogMaterial,
 } from './catalog';
+import kvkkJson from '@content/kvkk.v1.json';
 import { buildWeekReport, mockAnalyzeNote, weekStartIso } from './rules';
 import { eligiblePairs, renderSteps, selectPair, type GoalState } from './selection';
 
@@ -154,8 +155,16 @@ interface MockPlan extends Plan {
   student_id: string;
 }
 type MockAttempt = Attempt;
+interface MockConsent {
+  user_id: string;
+  role: Role;
+  version: string;
+  acik_riza: boolean;
+  taahhut: boolean;
+  accepted_at: string;
+}
 interface MockDb {
-  v: 3;
+  v: 4;
   seq: number;
   session: { user_id: string; role: Role; expires_at: number } | null;
   centers: MockCenter[];
@@ -170,10 +179,32 @@ interface MockDb {
   plans: MockPlan[];
   attempts: MockAttempt[];
   notes: Note[];
+  /** KVKK onay kayıtları; seed'de boştur, demo girişi de onay ekranına düşer. */
+  consents: MockConsent[];
 }
 
-// v3: e-postalı giriş (sözleşme v4). Eski kayıtlar yeniden kurulur.
-const STORAGE_KEY = 'ols_mock_db_v3';
+// v4: KVKK onayları. Eski kayıtlar yeniden kurulur.
+const STORAGE_KEY = 'ols_mock_db_v4';
+
+/** KVKK metni: backend/content/kvkk.v1.json (salt okunur). */
+export const KVKK = kvkkJson as {
+  version: string;
+  contact_email: string;
+  aydinlatma_md: string;
+  aydinlatma_checkbox: string;
+  parent_consent_text: string;
+  staff_pledge_text: string;
+  photo_warning: string;
+};
+
+/**
+ * Backend'deki KVKK_ENFORCE karşılığı. Mock'ta varsayılan açıktır ki onay akışı görünsün;
+ * yalnız onay dışı davranışı sınayan eski testler kapatır.
+ */
+let kvkkEnforce = true;
+export function setMockKvkkEnforce(on: boolean) {
+  kvkkEnforce = on;
+}
 
 function buildProfile(answers: Record<string, string>, completedAt: string): Profile {
   const summary: string[] = [];
@@ -212,7 +243,7 @@ function seed(): MockDb {
     created_at: now,
   };
   return {
-    v: 3,
+    v: 4,
     seq: 1,
     session: null,
     centers: [
@@ -278,6 +309,7 @@ function seed(): MockDb {
       },
     ],
     notes: [],
+    consents: [],
   };
 }
 
@@ -298,7 +330,7 @@ function load(): MockDb {
   if (raw) {
     try {
       const db = JSON.parse(raw) as MockDb;
-      if (db.v === 3) return db;
+      if (db.v === 4) return db;
     } catch {
       /* bozuksa yeniden kur */
     }
@@ -318,6 +350,7 @@ export function resetMockDb() {
   const s = storage();
   if (s) {
     s.removeItem(STORAGE_KEY);
+    s.removeItem('ols_mock_db_v3');
     s.removeItem('ols_mock_db_v2');
   }
   memoryDb = null;
@@ -402,9 +435,13 @@ function requireUser(db: MockDb): MockUser {
   return u;
 }
 
+const hasConsent = (db: MockDb, userId: string) =>
+  db.consents.some((c) => c.user_id === userId && c.version === KVKK.version);
+
 function requireRole(db: MockDb, role: Role): MockUser {
   const u = requireUser(db);
   if (u.role !== role) fail(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok.');
+  if (kvkkEnforce && !hasConsent(db, u.id)) fail(403, 'consent_required', 'Devam etmek için KVKK onayını vermelisiniz.');
   return u;
 }
 
@@ -669,6 +706,36 @@ const routes: Record<string, Handler> = {
     startSession(db, u);
     save(db);
     return ok(201, { role: u.role, name: u.name });
+  },
+
+  // ---- KVKK (backend/app/consent.py)
+
+  'GET /kvkk': () => ok(200, KVKK),
+
+  'GET /consent': (db) => {
+    const u = requireUser(db);
+    return ok(200, { required: !hasConsent(db, u.id), version: KVKK.version, role: u.role });
+  },
+
+  'POST /consent': async (db, req) => {
+    const u = requireUser(db);
+    await sleep(300);
+    const b = obj(req.json);
+    if (b.aydinlatma !== true) fail(422, 'VALIDATION_ERROR', 'Aydınlatma metnini okuduğunuzu onaylamalısınız.');
+    if (u.role === 'parent' && b.acik_riza !== true) fail(422, 'VALIDATION_ERROR', 'Devam etmek için açık rıza vermelisiniz.');
+    if (u.role !== 'parent' && b.taahhut !== true) fail(422, 'VALIDATION_ERROR', 'Devam etmek için taahhüdü kabul etmelisiniz.');
+    if (b.version !== KVKK.version)
+      fail(409, 'CONSENT_VERSION_MISMATCH', 'Metin güncellendi. Lütfen sayfayı yenileyip yeniden onaylayın.');
+    db.consents.push({
+      user_id: u.id,
+      role: u.role,
+      version: KVKK.version,
+      acik_riza: b.acik_riza === true,
+      taahhut: b.taahhut === true,
+      accepted_at: new Date().toISOString(),
+    });
+    save(db);
+    return ok(200, { required: false });
   },
 
   'GET /test/outbox': (db) => ok(200, { mails: db.outbox.slice(-OUTBOX_LIMIT) }),

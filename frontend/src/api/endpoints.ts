@@ -5,10 +5,13 @@ import type {
   Attempt,
   AuthResult,
   ButtonOutcome,
+  ConsentBody,
+  ConsentState,
   DemoAccount,
   Health,
   Invite,
   InviteInfo,
+  KvkkText,
   Material,
   Note,
   OnboardingState,
@@ -47,6 +50,16 @@ export const api = {
       json: { name },
       silent: true,
     }).then((r) => r.data),
+
+  // ---- KVKK onayı
+  /** Oturumsuz; aydınlatma metni ve onay kutularının metinleri. */
+  getKvkk: () => request<KvkkText>('GET', '/kvkk', { silent: true }).then((r) => r.data),
+
+  /** Açılışta ve girişten sonra; 401 olay yayınlamaz, çağıran karar verir. */
+  getConsent: () => request<ConsentState>('GET', '/consent', { silent: true }).then((r) => r.data),
+
+  postConsent: (body: ConsentBody) =>
+    request<{ required: false }>('POST', '/consent', { json: body }).then((r) => r.data),
 
   // ---- yönetici
   adminTeachers: () => request<AdminTeachers>('GET', '/admin/teachers').then((r) => r.data),

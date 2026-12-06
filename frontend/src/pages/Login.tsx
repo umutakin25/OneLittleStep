@@ -4,10 +4,12 @@ import { api } from '../api/endpoints';
 import type { AuthResult, DemoAccount } from '../api/types';
 import { Brand } from '../components/Brand';
 import { Button, ErrorText, LinkButton, Notice } from '../components/ui';
+import { KvkkLink } from '../components/KvkkLink';
 import { CODE_SENT_MESSAGE, isEmail, loginErrorMessage, RESEND_SECONDS } from '../lib/auth';
 import { useSubmit } from '../lib/hooks';
+import { CONSENT_PATH } from '../lib/kvkk';
 import { useFlow } from '../state/flow';
-import { homePath, useSession } from '../state/session';
+import { homePath, pathAfterSignIn, useSession } from '../state/session';
 
 const DEMO_ACCOUNTS: { account: DemoAccount; label: string }[] = [
   { account: 'admin', label: 'Yönetici' },
@@ -63,12 +65,16 @@ export default function LoginPage() {
   }, [step]);
 
   // Oturum zaten açıksa rolün ana sayfasına git.
-  if (session.ready && session.serverRole) return <Navigate to={homePath(session.serverRole)} replace />;
+  if (session.ready && session.serverRole)
+    return <Navigate to={session.consentRequired ? CONSENT_PATH : homePath(session.serverRole)} replace />;
 
-  const done = (res: AuthResult) => {
+  // Onay durumu oturum bilgisi yazılmadan önce öğrenilir; yoksa bu sayfa ana sayfaya yönlenir.
+  const done = async (res: AuthResult) => {
+    const next = await pathAfterSignIn(homePath(res.role));
     clearAll();
     session.signIn(res.role);
-    navigate(homePath(res.role), { replace: true });
+    session.setConsentRequired(next.consentRequired);
+    navigate(next.path, { replace: true });
   };
 
   const requestCode = (resend: boolean) =>
@@ -103,7 +109,7 @@ export default function LoginPage() {
     setError(null);
     void verify.run(async () => {
       try {
-        done(await api.verifyCode(email.trim(), code));
+        await done(await api.verifyCode(email.trim(), code));
       } catch (err) {
         setError(loginErrorMessage(err));
       }
@@ -121,7 +127,7 @@ export default function LoginPage() {
     void demo.run(async () => {
       setError(null);
       try {
-        done(await api.demoLogin(account));
+        await done(await api.demoLogin(account));
       } catch (err) {
         setError(loginErrorMessage(err));
       }
@@ -211,6 +217,8 @@ export default function LoginPage() {
           </div>
         </section>
       )}
+
+      <KvkkLink />
     </main>
   );
 }
