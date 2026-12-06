@@ -60,6 +60,7 @@ class Settings:
     mail_from: str = ""
     app_public_url: str = "http://localhost:5173"  # davet bağlantılarının kökü
     demo_mode: bool = False  # true iken POST /auth/demo açık
+    kvkk_enforce: bool = False  # true iken onayı olmayan kullanıcıya veri uçlarında 403 consent_required
     auth_ip_limit: int = 60  # aynı IP'den 15 dakikada giriş isteği (kod iste + doğrula)
     rate_limit_per_min: int = 20
     glimmer_timeout_s: float = 20.0  # Glimmer çağrısının toplam süre bütçesi
@@ -166,6 +167,7 @@ def load_settings(env: dict[str, str] | None = None, *, use_dotenv: bool = True)
         mail_from=mail_from,
         app_public_url=public_url,
         demo_mode=_bool(env.get("DEMO_MODE"), default=False),
+        kvkk_enforce=_bool(env.get("KVKK_ENFORCE"), default=False),
         auth_ip_limit=auth_ip_limit,
         rate_limit_per_min=int(rate) if rate else 20,
         reasoning_effort=get("REASONING_EFFORT") or "low",

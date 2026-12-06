@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from .api import router
 from .auth import router as auth_router
 from .catalog import get_catalog
+from .consent import router as consent_router
 from .config import Settings, load_settings
 from .db import init_db
 from .errors import error_response, install_handlers
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      rid, request.method, path, status, ms, err)
 
     app.include_router(auth_router)
+    app.include_router(consent_router)
     app.include_router(router)
     _mount_spa(app, settings.frontend_dist)
     return app
