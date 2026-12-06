@@ -7,6 +7,7 @@ import { Button, ErrorText, LinkButton, Notice, usePhotoInputs } from '../compon
 import { ANALYZING_MESSAGE, analysisErrorView } from '../lib/analysisError';
 import { useSubmit } from '../lib/hooks';
 import { shrinkIfNeeded } from '../lib/photo';
+import { useKvkk } from '../lib/useKvkk';
 import { useFlow } from '../state/flow';
 
 export default function PhotoPage() {
@@ -15,6 +16,8 @@ export default function PhotoPage() {
   const [error, setError] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
   const { busy, run } = useSubmit();
+  // KVKK: fotoğrafta yüz, isim ya da belge olmaması uyarısı (kvkk.v1.json photo_warning).
+  const { text: kvkk } = useKvkk();
 
   const { inputs, openCamera, openGallery } = usePhotoInputs((file) => {
     if (busy) return; // analiz sürerken yeni fotoğraf alınmaz
@@ -109,7 +112,15 @@ export default function PhotoPage() {
         </div>
       )}
 
-      <p className="privacy-note">Fotoğraf yapay zekâ ile incelenir, saklanmaz.</p>
+      <p className="privacy-note">
+        Fotoğraf yapay zekâ ile incelenir, saklanmaz.
+        {kvkk?.photo_warning && (
+          <>
+            <br />
+            <span className="photo-warning">{kvkk.photo_warning}</span>
+          </>
+        )}
+      </p>
 
       <p className="center">
         <LinkButton onClick={manual} disabled={busy}>

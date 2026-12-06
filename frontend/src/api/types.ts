@@ -220,6 +220,32 @@ export interface AuthResult {
 
 export type DemoAccount = Role;
 
+/** GET /kvkk: backend/content/kvkk.v1.json olduğu gibi. */
+export interface KvkkText {
+  version: string;
+  contact_email: string;
+  aydinlatma_md: string;
+  aydinlatma_checkbox: string;
+  parent_consent_text: string;
+  staff_pledge_text: string;
+  photo_warning: string;
+}
+
+/** GET /consent */
+export interface ConsentState {
+  required: boolean;
+  version: string;
+  role: Role;
+}
+
+/** POST /consent gövdesi */
+export interface ConsentBody {
+  version: string;
+  aydinlatma: boolean;
+  acik_riza: boolean;
+  taahhut: boolean;
+}
+
 export interface OutboxMail {
   to: string;
   subject: string;

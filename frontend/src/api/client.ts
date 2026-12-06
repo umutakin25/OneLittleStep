@@ -124,7 +124,10 @@ function testFaultHeader(): Record<string, string> {
   }
 }
 
-export type ApiEvent = 'unauthorized' | 'onboarding-required' | 'forbidden';
+export type ApiEvent = 'unauthorized' | 'onboarding-required' | 'forbidden' | 'consent-required';
+
+/** KVKK onayı yoksa korumalı uçların 403 hata kodu (backend/app/consent.py). */
+export const CONSENT_REQUIRED = 'consent_required';
 const listeners = new Set<(e: ApiEvent) => void>();
 export function onApiEvent(fn: (e: ApiEvent) => void): () => void {
   listeners.add(fn);
@@ -174,5 +177,6 @@ export async function request<T>(
   if (res.status === 401 && code === 'UNAUTHENTICATED') emit('unauthorized');
   if (res.status === 403 && code === 'ONBOARDING_REQUIRED') emit('onboarding-required');
   if (res.status === 403 && code === 'FORBIDDEN') emit('forbidden');
+  if (res.status === 403 && code === CONSENT_REQUIRED) emit('consent-required');
   throw err;
 }
