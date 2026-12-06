@@ -2,6 +2,50 @@
 
 Her satırda kontrolün nasıl koşulduğu yazılır: **mock** (APP_MODE=mock, test kancaları) ya da **live** (OpenRouter). Mock sonuçları canlı model kalitesinin kanıtı değildir.
 
+## Koşu 12 · KVKK onayı, main @ `c157317`: `kvkk/qa` (2026-12-06)
+
+Dal `origin/kvkk/icerik` @ `40b09ea` (metinler, sürüm `2026-12-v1`) üzerinden açıldı. İlk koşuda Eyüphan'ın backend PR #29 (`77222ee`) yalnız yerelde birleştirildi, frontend KVKK ekranı yoktu: 271 geçti, 3 kaldı (yeni KVKK e2e). Sonra #29 ve Taha'nın frontend PR #30 (`ec49d64`, `74d1cb1`: `/onay`, `/kvkk`, `consent_required` yönlendirmesi) main'e girdi; `origin/main` @ `c157317` birleştirildi.
+
+| Adım | Sonuç |
+|---|---|
+| `pytest` (backend birim) | 386 geçti |
+| `npm run build` / `npm test` | geçti / 128 geçti |
+| `pytest -q` (qa: api + e2e) | **274 geçti, 0 kaldı, 1 xfail (S-1)** |
+| `api/test_96_kvkk.py` (yeni) | 29/29 |
+| `e2e/test_kvkk_ui.py` (yeni) + `e2e/test_v4_auth_ui.py` 3 kez üst üste | 17/17, 17/17, 17/17 |
+
+- **Q-4 · QA (düzeltildi):** #30 ile frontend, onayı olmayan kullanıcıyı `KVKK_ENFORCE` kapalıyken de girişten ve davet kabulünden sonra `/onay`'a götürüyor (beklenen KVKK davranışı). Eski e2e testleri `/onay`'da takılıp zaman aşımına düşüyordu. Yardımcılar eklendi: `ui.consent_api` (API ile onay; `login_api` her girişte çağırır) ve `ui.pass_consent_ui` (mail koduyla girişte, demo düğmesinde ve davet kabulünde `/onay` açılırsa kutuları işaretleyip "Onayla ve devam et"). Uygulama hatası değil.
+
+### KVKK API kontrolleri (mock; korumalı uç testleri `KVKK_ENFORCE=1` ile)
+
+| Kontrol | Durum |
+|---|---|
+| `GET /kvkk` oturumsuz 200, `kvkk.v1.json` ile birebir; `GET`/`POST /consent` oturumsuz 401 | geçti |
+| `GET /consent` üç rol: `{required: true, version: "2026-12-v1", role}`; davetle kaydolan yeni veli `required: true` | geçti |
+| Onaysız veli: `POST /parent/analyses`, `POST /parent/plans`, `GET`/`POST /parent/attempts` → 403 `consent_required`; `/session`, `/parent/home`, `/kvkk`, `/consent` serbest | geçti |
+| Onaysız öğretmen: `POST /teacher/notes` 403 `consent_required`, `/teacher/dashboard` serbest; onaydan sonra not 201 | geçti |
+| Veli 422: açık rıza yok/false, aydınlatma yok, yalnız taahhüt, `"true"` metni (StrictBool), sürüm yok; 422 sonrası `required` hâlâ true | geçti |
+| Öğretmen ve yönetici 422: taahhüt yok/false, yalnız açık rıza, aydınlatma yok | geçti |
+| Eski sürüm (`2025-01-v0`) üç rolde 409 (`CONSENT_VERSION_MISMATCH`) | geçti |
+| Onaydan sonra `required: false`; fotoğraf → plan → sonuç → deneme listesi çalışıyor | geçti |
+| Onay yeni oturumda geçerli: aynı veli mail koduyla ikinci istemciden ve çıkış/yeniden girişte `required: false`, fotoğraf çalışıyor; öğretmen mail koduyla yeniden girişte de | geçti |
+| Onay kişiye özel (demo velinin onayı yeni veliye geçmiyor); aynı onay iki kez gönderilince sorun yok | geçti |
+| `KVKK_ENFORCE` verilmezse onaysız veli fotoğraf ve plan kullanabiliyor (eski davranış) | geçti |
+
+### KVKK arayüz testleri (mock, 390 px, `KVKK_ENFORCE=1`) · `e2e/test_kvkk_ui.py`
+
+| Kontrol | Durum |
+|---|---|
+| Demo veli girişi ("Demo hesapları" → Veli) → `/onay`; "Aydınlatma metnini okudum." ve açık rıza kutusu var, taahhüt kutusu yok; yalnız aydınlatma işaretliyken geçilemiyor; ikisi + "Onayla ve devam et" → `POST /consent` 200 → `/ebeveyn`; `GET /consent` `required: false`; yenileme ve `/onay` → ana sayfa | geçti |
+| Fotoğraf sayfasında (`/ebeveyn/fotograf`) KVKK uyarısı "Fotoğrafta yüz, isim ya da belge olmasın." | geçti |
+| Demo öğretmen aynı akış: taahhüt kutusu var, açık rıza yok → `/ogretmen` | geçti |
+| `/kvkk` oturumsuz açılıyor (girişe yönlendirmiyor), "Aydınlatma Metni" başlığı ve iletişim adresi görünüyor | geçti |
+
+### Gözlem (koordinatöre, bilgi)
+
+- **K-1:** hata kodu `consent_required` küçük harf; diğer tüm kodlar büyük harf (`ONBOARDING_REQUIRED`, `CONSENT_VERSION_MISMATCH`…). Sözleşme böyle yazdığı için test küçük harfi bekliyor; tutarlılık için değiştirilecekse frontend, backend ve test birlikte.
+- **K-2:** eksik alan + eski sürüm birlikte gelirse 422 döner (alan denetimi sürümden önce). Sorun değil, bilgi.
+
 ## Canlı prova 5 · v5.3, app.onelittlestep.app (2026-12-05) · **live**
 
 Sunucu: `https://app.onelittlestep.app`, `mode: live`, `demo_mode: true`; v5.3 canlıda (onay metni v5.3 cümlesi, salt okuma kontrolü). Komut: `tools/live_probe.py --photo 3.jpg --v5-plans 8`. Masa: Canlı prova 4'teki aynı gerçek masa (kırmızı defter, kapalı şeffaf kalem kutusu, plastik bardak, adaptör, kulaklık); V5-1 ve V5-2 bu masada görülmüştü. Canlı veritabanına demo veli (Deniz) adına 8 plan ve sonucu daha yazıldı.

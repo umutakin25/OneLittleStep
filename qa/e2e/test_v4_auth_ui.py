@@ -59,6 +59,7 @@ def test_demo_section_visible_when_demo_mode(parent_page: Page, base):
     p.goto(base + "/giris")
     expect(p.get_by_text("Demo hesapları")).to_be_visible()
     p.get_by_text("Öğretmen", exact=True).last.click()
+    ui.pass_consent_ui(p)
     expect(p).to_have_url(re.compile(r"/ogretmen$"))
 
 
@@ -92,6 +93,7 @@ def test_parent_invite_page_accept_to_tanisma(parent_page: Page, base):
         assert ro.first.get_attribute("readonly") is not None or ro.first.is_disabled(), "e-posta düzenlenebilir"
     p.get_by_label(re.compile("Adınız", re.I)).fill("Ela'nın Annesi")
     ui.btn(p, "Daveti kabul et").click()
+    ui.pass_consent_ui(p)  # KVKK (#30): yeni hesap önce /onay
     expect(p).to_have_url(re.compile(r"/tanisma"))
     ui.complete_onboarding_ui(p)
     ui.btn(p, "Ana sayfaya geç").click()
@@ -120,6 +122,7 @@ def test_teacher_invite_page_accept_to_ogretmen(parent_page: Page, base):
     expect(p.get_by_text("sizi öğretmen olarak davet etti", exact=False)).to_be_visible()
     p.get_by_label(re.compile("Adınız", re.I)).fill("Yeni Öğretmen")
     ui.btn(p, "Daveti kabul et").click()
+    ui.pass_consent_ui(p)  # KVKK (#30): yeni hesap önce /onay
     expect(p).to_have_url(re.compile(r"/ogretmen$"))
 
 
